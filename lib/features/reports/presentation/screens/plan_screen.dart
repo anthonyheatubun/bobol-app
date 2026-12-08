@@ -7,6 +7,7 @@ import '../../../../core/utils/budget_variance.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/ui_kit.dart';
 import '../providers/reports_providers.dart';
+import '../widgets/category_plan_chart.dart';
 import '../widgets/month_selector.dart';
 
 class PlanScreen extends ConsumerWidget {
@@ -170,6 +171,30 @@ class PlanScreen extends ConsumerWidget {
                       ),
                       icon: PhosphorIconsRegular.shieldCheck,
                     ),
+                  ],
+                ),
+                const Gap(18),
+                const SectionHeader(
+                  title: 'Visual kategori',
+                  subtitle: 'Cek mana yang sudah lewat plan',
+                ),
+                const Gap(10),
+                CategoryPlanChart(
+                  points: [
+                    for (final cat in categoryKeys)
+                      CategoryPlanPoint(
+                        label: cat,
+                        planned: groupedSpends[cat]!.fold<double>(
+                          0,
+                          (sum, e) =>
+                              sum + ((e['planned'] as num?)?.toDouble() ?? 0),
+                        ),
+                        realized: groupedSpends[cat]!.fold<double>(
+                          0,
+                          (sum, e) =>
+                              sum + ((e['realized'] as num?)?.toDouble() ?? 0),
+                        ),
+                      ),
                   ],
                 ),
                 const Gap(18),
