@@ -1,6 +1,6 @@
 {
-  "version_name": "1.0.1",
-  "build_number": 2,
+  "version_name": "1.0.2",
+  "build_number": 3,
   "apk_asset": "bobol-app.apk",
-  "changelog": "- Cek pembaruan APK dari GitHub Releases private\n- Perbaikan login: password dinamis di-refresh saat masuk\n- Migrasi otomatis base URL emulator ke URL publik"
+  "changelog": "- Unduhan update dari GitHub Releases private (ber-token)\n- Tolak APK jika signing certificate tidak cocok\n- Perbaikan login password dinamis"
 }
