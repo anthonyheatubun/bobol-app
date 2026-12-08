@@ -10,6 +10,30 @@ final dashboardApiProvider = Provider<DashboardApi>((ref) {
   return DashboardApi(ref.watch(dioProvider).requireValue);
 });
 
+class DashboardDayTotal {
+  const DashboardDayTotal({
+    required this.date,
+    required this.total,
+  });
+
+  final DateTime date;
+  final double total;
+
+  /// Sen…Min dari tanggal aktual (bukan hardcoded Senin–Minggu).
+  String get weekdayLabel {
+    const labels = {
+      DateTime.monday: 'Sen',
+      DateTime.tuesday: 'Sel',
+      DateTime.wednesday: 'Rab',
+      DateTime.thursday: 'Kam',
+      DateTime.friday: 'Jum',
+      DateTime.saturday: 'Sab',
+      DateTime.sunday: 'Min',
+    };
+    return labels[date.weekday] ?? '';
+  }
+}
+
 class DashboardViewData {
   const DashboardViewData({
     required this.month,
@@ -20,7 +44,7 @@ class DashboardViewData {
     required this.statusLabel,
     required this.paceLabel,
     required this.paceMessage,
-    required this.dailyTotals,
+    required this.last7Days,
     required this.breakdown,
     required this.recent,
     this.fromCache = false,
@@ -34,7 +58,9 @@ class DashboardViewData {
   final String statusLabel;
   final String paceLabel;
   final String paceMessage;
-  final List<double> dailyTotals;
+
+  /// Oldest → newest (hari ini di index terakhir / kanan chart).
+  final List<DashboardDayTotal> last7Days;
   final List<({String label, double total, double percent})> breakdown;
   final List<
       ({
@@ -44,6 +70,8 @@ class DashboardViewData {
         String spentAt,
       })> recent;
   final bool fromCache;
+
+  List<double> get dailyTotals => last7Days.map((d) => d.total).toList();
 }
 
 DashboardViewData _parseDashboard(
@@ -55,6 +83,21 @@ DashboardViewData _parseDashboard(
   final breakdownRaw = raw['breakdown'] as List<dynamic>? ?? const [];
   final recentRaw = raw['recent'] as List<dynamic>? ?? const [];
 
+  final parsedDays = <DashboardDayTotal>[];
+  for (final item in last7) {
+    if (item is! Map) continue;
+    final dateRaw = item['date']?.toString();
+    final parsed = dateRaw == null ? null : DateTime.tryParse(dateRaw);
+    if (parsed == null) continue;
+    parsedDays.add(
+      DashboardDayTotal(
+        date: DateTime(parsed.year, parsed.month, parsed.day),
+        total: (item['total'] as num?)?.toDouble() ?? 0,
+      ),
+    );
+  }
+  parsedDays.sort((a, b) => a.date.compareTo(b.date));
+
   return DashboardViewData(
     month: (raw['month'] as String?) ?? '',
     spent: (raw['spent'] as num?)?.toDouble() ?? 0,
@@ -64,9 +107,7 @@ DashboardViewData _parseDashboard(
     statusLabel: (raw['statusLabel'] as String?) ?? '-',
     paceLabel: (pace['label'] as String?) ?? '',
     paceMessage: (pace['message'] as String?) ?? '',
-    dailyTotals: last7
-        .map((e) => ((e as Map)['total'] as num?)?.toDouble() ?? 0)
-        .toList(),
+    last7Days: parsedDays,
     breakdown: breakdownRaw.map((rawItem) {
       final b = rawItem as Map<String, dynamic>;
       return (

@@ -1,6 +1,6 @@
 {
-  "version_name": "1.0.2",
-  "build_number": 3,
+  "version_name": "1.0.3",
+  "build_number": 4,
   "apk_asset": "bobol-app.apk",
-  "changelog": "- Unduhan update dari GitHub Releases private (ber-token)\n- Tolak APK jika signing certificate tidak cocok\n- Perbaikan login password dinamis"
+  "changelog": "- Perbaiki label grafik 7 hari (hari ini di kanan)\n- Label hari mengikuti tanggal aktual, bukan Senin–Minggu tetap"
 }

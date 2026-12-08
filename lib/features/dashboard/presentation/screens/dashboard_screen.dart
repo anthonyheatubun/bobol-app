@@ -180,7 +180,7 @@ class DashboardScreen extends ConsumerWidget {
                             child: SizedBox(
                               height: 210,
                               child: SpendingChart(
-                                dailyTotals: data.dailyTotals,
+                                days: data.last7Days,
                               ),
                             ),
                           ),
