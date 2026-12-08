@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../../core/utils/category_icons.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/utils/user_facing_error.dart';
+import '../../../../core/widgets/transaction_row.dart';
 import '../../../../core/widgets/ui_kit.dart';
 import '../providers/reports_providers.dart';
 import '../widgets/month_selector.dart';
@@ -164,8 +166,14 @@ class HistoryScreen extends ConsumerWidget {
                           child: Row(
                             children: [
                               IconBadge(
-                                icon: PhosphorIconsRegular.chartPieSlice,
+                                icon: CategoryIcons.iconForGroup(
+                                  '${b['label']}',
+                                ),
                                 size: 40,
+                                color: CategoryIcons.colorFor(
+                                  context,
+                                  '${b['label']}',
+                                ),
                               ),
                               const Gap(12),
                               Expanded(
@@ -213,53 +221,18 @@ class HistoryScreen extends ConsumerWidget {
                       final t = raw as Map<String, dynamic>;
                       final item = t['spendingItem'] as Map<String, dynamic>?;
                       final cat = t['category'] as Map<String, dynamic>?;
+                      final groupKey =
+                          cat?['groupKey']?.toString() ?? cat?['group']?.toString();
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: SurfaceCard(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            children: [
-                              IconBadge(
-                                icon: PhosphorIconsRegular.receipt,
-                                size: 40,
-                                color: scheme.tertiary,
-                              ),
-                              const Gap(12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${item?['name'] ?? '-'}',
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: scheme.onSurface,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${cat?['name'] ?? ''} · ${AppDates.day(t['spentAt'])}'
-                                      '${t['note'] != null ? ' · ${t['note']}' : ''}',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                idrFormat.format((t['amount'] as num?) ?? 0),
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
+                        child: TransactionRow(
+                          title: '${item?['name'] ?? '-'}',
+                          amount: (t['amount'] as num?) ?? 0,
+                          categoryName: cat?['name']?.toString(),
+                          groupKey: groupKey,
+                          spentAt: DateTime.tryParse('${t['spentAt'] ?? ''}'),
+                          subtitleExtra: t['note']?.toString(),
+                          compact: true,
                         ),
                       );
                     }),

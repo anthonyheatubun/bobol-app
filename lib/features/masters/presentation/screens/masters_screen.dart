@@ -424,7 +424,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           Text(
-                            'Kategori & spending item',
+                            'Kategori & item pengeluaran',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium

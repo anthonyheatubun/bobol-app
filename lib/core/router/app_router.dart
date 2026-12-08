@@ -15,6 +15,7 @@ import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../../features/transactions/presentation/screens/add_transaction_screen.dart';
 import '../../features/transactions/presentation/screens/transactions_screen.dart';
 import '../providers/core_providers.dart';
+import 'page_transitions.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
@@ -39,7 +40,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/login',
-        builder: (context, state) => const LoginScreen(),
+        pageBuilder: (context, state) => fadePage(
+          key: state.pageKey,
+          child: const LoginScreen(),
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
@@ -82,44 +86,86 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/transactions/add',
-        builder: (context, state) => const AddTransactionScreen(),
+        pageBuilder: (context, state) => fadeSlideUpPage(
+          key: state.pageKey,
+          child: const AddTransactionScreen(),
+        ),
       ),
       GoRoute(
         path: '/reports/history',
-        builder: (context, state) => const HistoryScreen(),
+        pageBuilder: (context, state) => fadeSlideUpPage(
+          key: state.pageKey,
+          child: const HistoryScreen(),
+        ),
       ),
       GoRoute(
         path: '/reports/plan',
-        builder: (context, state) => const PlanScreen(),
+        pageBuilder: (context, state) => fadeSlideUpPage(
+          key: state.pageKey,
+          child: const PlanScreen(),
+        ),
       ),
       GoRoute(
         path: '/reports/wealth',
-        builder: (context, state) => const WealthScreen(),
+        pageBuilder: (context, state) => fadeSlideUpPage(
+          key: state.pageKey,
+          child: const WealthScreen(),
+        ),
       ),
       GoRoute(
         path: '/reports/evaluasi',
-        builder: (context, state) => const EvaluasiScreen(),
+        pageBuilder: (context, state) => fadeSlideUpPage(
+          key: state.pageKey,
+          child: const EvaluasiScreen(),
+        ),
       ),
       GoRoute(
         path: '/settings',
-        builder: (context, state) => const SettingsScreen(),
+        pageBuilder: (context, state) => fadeSlideUpPage(
+          key: state.pageKey,
+          child: const SettingsScreen(),
+        ),
       ),
     ],
   );
 });
 
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  double _bodyOpacity = 1;
+
+  Future<void> _goBranch(int index) async {
+    if (index == widget.navigationShell.currentIndex) {
+      widget.navigationShell.goBranch(index);
+      return;
+    }
+    setState(() => _bodyOpacity = 0.72);
+    widget.navigationShell.goBranch(index);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    if (!mounted) return;
+    setState(() => _bodyOpacity = 1);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: navigationShell,
+      body: AnimatedOpacity(
+        opacity: _bodyOpacity,
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        child: widget.navigationShell,
+      ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: navigationShell.goBranch,
+        selectedIndex: widget.navigationShell.currentIndex,
+        onDestinationSelected: _goBranch,
         destinations: const [
           NavigationDestination(
             icon: Icon(PhosphorIconsRegular.house),

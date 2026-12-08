@@ -1,6 +1,6 @@
 {
-  "version_name": "1.0.4",
-  "build_number": 5,
+  "version_name": "1.0.5",
+  "build_number": 6,
   "apk_asset": "bobol-app.apk",
-  "changelog": "- Chart plan vs realisasi per kategori di Budget plan\n- Status aman/mepet/bobol + sisa/lewat plan per kategori"
+  "changelog": "- Polish UI: transisi halaman, skeleton loading, sync sheet\n- Picker spending item & baris transaksi lebih rapi\n- Chart plan vs realisasi per kategori"
 }

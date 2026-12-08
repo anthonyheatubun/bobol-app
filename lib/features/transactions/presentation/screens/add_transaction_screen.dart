@@ -8,9 +8,11 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/utils/category_icons.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/utils/idr_input_formatter.dart';
 import '../../../../core/utils/user_facing_error.dart';
+import '../../../../core/widgets/spending_item_picker.dart';
 import '../../../../core/widgets/ui_kit.dart';
 import '../providers/transactions_providers.dart';
 
@@ -70,12 +72,23 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
   }
 
+  Future<void> _pickItem(List<SpendingItem> items) async {
+    final categories = ref.read(categoriesProvider).asData?.value ?? const [];
+    final picked = await showSpendingItemPicker(
+      context: context,
+      items: items,
+      categories: categories,
+      selected: _selectedItem,
+    );
+    if (picked != null) setState(() => _selectedItem = picked);
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final item = _selectedItem;
     if (item == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih spending item')),
+        const SnackBar(content: Text('Pilih item pengeluaran')),
       );
       return;
     }
@@ -114,7 +127,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   @override
   Widget build(BuildContext context) {
     final itemsAsync = ref.watch(spendingItemsProvider);
+    final categories = ref.watch(categoriesProvider).asData?.value ?? const [];
     final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final selectedCat = _selectedItem == null
+        ? null
+        : categories.where((c) => c.id == _selectedItem!.categoryId).firstOrNull;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Tambah transaksi')),
@@ -135,10 +153,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         Expanded(
                           child: Text(
                             'Simpan offline dulu',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
@@ -146,9 +163,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                     const Gap(6),
                     Text(
                       'Transaksi masuk antrian sync saat server online.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -168,19 +185,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Belum ada spending item',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            'Belum ada item pengeluaran',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           const Gap(6),
                           Text(
                             'Tarik master dari server, atau buka halaman Master.',
-                            style:
-                                Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                           const Gap(14),
                           Wrap(
@@ -220,63 +235,118 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                       ),
                     );
                   }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DropdownButtonFormField<SpendingItem>(
-                        // ignore: deprecated_member_use
-                        value: _selectedItem,
-                        decoration: const InputDecoration(
-                          labelText: 'Spending item',
-                          prefixIcon: Icon(PhosphorIconsRegular.tag),
-                        ),
-                        items: items
-                            .map(
-                              (i) => DropdownMenuItem(
-                                value: i,
-                                child: Text(
-                                  i.budgetAmount > 0
-                                      ? '${i.name} · budget ${_idr.format(i.budgetAmount)}'
-                                      : i.name,
+
+                  return FormField<SpendingItem>(
+                    validator: (_) =>
+                        _selectedItem == null ? 'Wajib dipilih' : null,
+                    builder: (field) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SurfaceCard(
+                            onTap: () async {
+                              await _pickItem(items);
+                              field.didChange(_selectedItem);
+                            },
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                IconBadge(
+                                  icon: CategoryIcons.iconFor(
+                                    groupKey: selectedCat?.groupKey,
+                                    categoryName: selectedCat?.name,
+                                    itemName: _selectedItem?.name,
+                                  ),
+                                  size: 40,
+                                  color: CategoryIcons.colorFor(
+                                    context,
+                                    selectedCat?.groupKey ??
+                                        selectedCat?.name,
+                                  ),
                                 ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) => setState(() => _selectedItem = v),
-                        validator: (v) => v == null ? 'Wajib dipilih' : null,
-                      ),
-                      if (_selectedItem != null &&
-                          _selectedItem!.budgetAmount > 0) ...[
-                        const Gap(10),
-                        SurfaceCard(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
+                                const Gap(12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Item pengeluaran',
+                                        style: theme.textTheme.labelLarge,
+                                      ),
+                                      Text(
+                                        _selectedItem?.name ??
+                                            'Cari & pilih item…',
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: _selectedItem == null
+                                              ? scheme.onSurfaceVariant
+                                              : scheme.onSurface,
+                                        ),
+                                      ),
+                                      if (selectedCat != null)
+                                        Text(
+                                          '${CategoryIcons.groupLabel(selectedCat.groupKey)} · ${selectedCat.name}',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  PhosphorIconsRegular.magnifyingGlass,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                PhosphorIconsRegular.piggyBank,
-                                size: 18,
-                                color: scheme.secondary,
+                          if (field.hasError) ...[
+                            const Gap(6),
+                            Text(
+                              field.errorText!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.error,
                               ),
-                              const Gap(10),
-                              Expanded(
-                                child: Text(
-                                  'Budget item ${_idr.format(_selectedItem!.budgetAmount)} / bulan',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(
+                            ),
+                          ],
+                          if (_selectedItem != null &&
+                              _selectedItem!.budgetAmount > 0) ...[
+                            const Gap(10),
+                            SurfaceCard(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    PhosphorIconsRegular.piggyBank,
+                                    size: 18,
+                                    color: scheme.secondary,
+                                  ),
+                                  const Gap(10),
+                                  Expanded(
+                                    child: Text(
+                                      'Budget item ${_idr.format(_selectedItem!.budgetAmount)} / bulan',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
                                         color: scheme.onSurfaceVariant,
                                       ),
-                                ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
+                            ),
+                          ],
+                        ],
+                      );
+                    },
                   );
                 },
               ),
@@ -321,14 +391,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         children: [
                           Text(
                             'Tanggal',
-                            style: Theme.of(context).textTheme.labelLarge,
+                            style: theme.textTheme.labelLarge,
                           ),
                           Text(
                             AppDates.day(_spentAt),
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),

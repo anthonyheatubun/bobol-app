@@ -39,7 +39,7 @@ class ReportsHubScreen extends ConsumerWidget {
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           Text(
-                            'Data server spending-monitor',
+                            'Ketuk badge sync untuk detail',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium

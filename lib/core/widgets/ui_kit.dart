@@ -174,6 +174,7 @@ class StatHighlightCard extends StatelessWidget {
     this.caption,
     this.accent,
     this.progress,
+    this.statusLabel,
   });
 
   final String label;
@@ -184,6 +185,9 @@ class StatHighlightCard extends StatelessWidget {
 
   /// 0–1 fill for optional budget/cap bar.
   final double? progress;
+
+  /// Optional pill on the top-right (e.g. Aman / Mepet / Bobol).
+  final String? statusLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -200,11 +204,22 @@ class StatHighlightCard extends StatelessWidget {
             children: [
               IconBadge(icon: icon, color: color),
               const Spacer(),
-              Icon(
-                PhosphorIconsRegular.trendUp,
-                size: 18,
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
-              ),
+              if (statusLabel != null && statusLabel!.trim().isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    statusLabel!,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
             ],
           ),
           const Gap(18),

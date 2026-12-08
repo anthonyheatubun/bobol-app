@@ -8,9 +8,12 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/pull_to_sync.dart';
 import '../../../../core/utils/budget_variance.dart';
+import '../../../../core/utils/category_icons.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/utils/user_facing_error.dart';
+import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/sync_status_badge.dart';
+import '../../../../core/widgets/transaction_row.dart';
 import '../../../../core/widgets/ui_kit.dart';
 import '../providers/dashboard_provider.dart';
 import '../widgets/spending_chart.dart';
@@ -33,6 +36,12 @@ class DashboardScreen extends ConsumerWidget {
     final scheme = theme.colorScheme;
 
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab-dashboard',
+        onPressed: () => context.push('/transactions/add'),
+        icon: const Icon(PhosphorIconsRegular.plus),
+        label: const Text('Tambah'),
+      ),
       body: AppScaffoldBackground(
         child: SafeArea(
           child: Column(
@@ -54,8 +63,8 @@ class DashboardScreen extends ConsumerWidget {
                           ),
                           Text(
                             dash.asData?.value.fromCache == true
-                                ? 'Cache offline (tarik untuk refresh)'
-                                : 'Ringkasan dari server',
+                                ? 'Cache offline'
+                                : 'Ringkasan bulan ini',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -80,13 +89,7 @@ class DashboardScreen extends ConsumerWidget {
                 child: RefreshIndicator(
                   onRefresh: () => _onRefresh(ref),
                   child: dash.when(
-                    loading: () => ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                        SizedBox(height: 160),
-                        Center(child: CircularProgressIndicator()),
-                      ],
-                    ),
+                    loading: () => const DashboardSkeleton(),
                     error: (e, _) => ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
@@ -109,9 +112,12 @@ class DashboardScreen extends ConsumerWidget {
                       );
                       final statusColor =
                           budgetHealthColor(context, capVar.health);
+                      final statusText = data.statusLabel.isNotEmpty
+                          ? data.statusLabel
+                          : capVar.statusLabel;
                       return ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
                         children: [
                           if (data.fromCache) const OfflineCacheBanner(),
                           StatHighlightCard(
@@ -122,11 +128,18 @@ class DashboardScreen extends ConsumerWidget {
                             icon: PhosphorIconsRegular.wallet,
                             accent: statusColor,
                             progress: capVar.progress,
+                            statusLabel: statusText,
                             caption:
                                 'Sisa ${currency.format(data.remaining)} · '
                                 '${data.percent.toStringAsFixed(1)}% dari '
-                                '${currency.format(data.monthlyCap)} · '
-                                '${data.statusLabel.isNotEmpty ? data.statusLabel : capVar.statusLabel}',
+                                '${currency.format(data.monthlyCap)}',
+                          ),
+                          const Gap(8),
+                          Text(
+                            'Aman <85% · Mepet 85–100% · Bobol >100% plafon',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                           if (data.paceLabel.isNotEmpty) ...[
                             const Gap(12),
@@ -169,9 +182,11 @@ class DashboardScreen extends ConsumerWidget {
                             ),
                           ],
                           const Gap(18),
-                          const SectionHeader(
+                          SectionHeader(
                             title: '7 hari terakhir',
-                            subtitle: 'Tarik ke bawah untuk sync',
+                            subtitle: data.last7Days.isEmpty
+                                ? null
+                                : 'Total ${currency.format(data.last7Days.fold<double>(0, (a, b) => a + b.total))}',
                           ),
                           const Gap(10),
                           SurfaceCard(
@@ -203,8 +218,14 @@ class DashboardScreen extends ConsumerWidget {
                                   child: Row(
                                     children: [
                                       IconBadge(
-                                        icon: PhosphorIconsRegular.chartPieSlice,
+                                        icon: CategoryIcons.iconForGroup(
+                                          b.label,
+                                        ),
                                         size: 40,
+                                        color: CategoryIcons.colorFor(
+                                          context,
+                                          b.label,
+                                        ),
                                       ),
                                       const Gap(12),
                                       Expanded(
@@ -250,50 +271,12 @@ class DashboardScreen extends ConsumerWidget {
                             ...data.recent.map(
                               (t) => Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: SurfaceCard(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      IconBadge(
-                                        icon: PhosphorIconsRegular.receipt,
-                                        size: 40,
-                                        color: scheme.tertiary,
-                                      ),
-                                      const Gap(12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              t.name,
-                                              style: theme.textTheme.titleSmall
-                                                  ?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                            Text(
-                                              '${t.category} · ${AppDates.day(t.spentAt)}',
-                                              style: theme.textTheme.bodySmall
-                                                  ?.copyWith(
-                                                color: scheme.onSurfaceVariant,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Text(
-                                        currency.format(t.amount),
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                child: TransactionRow(
+                                  title: t.name,
+                                  amount: t.amount,
+                                  categoryName: t.category,
+                                  spentAt: DateTime.tryParse(t.spentAt),
+                                  compact: true,
                                 ),
                               ),
                             ),
@@ -304,12 +287,6 @@ class DashboardScreen extends ConsumerWidget {
                             spacing: 10,
                             runSpacing: 10,
                             children: [
-                              QuickActionChip(
-                                icon: PhosphorIconsRegular.plusCircle,
-                                label: 'Tambah',
-                                onTap: () =>
-                                    context.push('/transactions/add'),
-                              ),
                               QuickActionChip(
                                 icon: PhosphorIconsRegular.arrowsClockwise,
                                 label: 'Sync',

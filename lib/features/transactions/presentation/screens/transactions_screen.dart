@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../../core/database/tables/transactions_table.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/pull_to_sync.dart';
 import '../../../../core/utils/date_formatters.dart';
+import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/sync_status_badge.dart';
+import '../../../../core/widgets/transaction_row.dart';
 import '../../../../core/widgets/ui_kit.dart';
+import '../../domain/transaction.dart';
 import '../providers/transactions_providers.dart';
 
 class TransactionsScreen extends ConsumerWidget {
@@ -21,10 +23,13 @@ class TransactionsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final txs = ref.watch(transactionsProvider);
+    final cats = ref.watch(categoriesProvider).asData?.value ?? const [];
     final syncStatus = ref.watch(syncUiStatusProvider);
-    final currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ');
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
+    final groupByCatId = {
+      for (final c in cats) c.id: c.groupKey,
+    };
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -52,7 +57,7 @@ class TransactionsScreen extends ConsumerWidget {
                             ),
                           ),
                           Text(
-                            'Tarik untuk sync dari server',
+                            'Ketuk badge sync untuk detail',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -77,13 +82,7 @@ class TransactionsScreen extends ConsumerWidget {
                 child: RefreshIndicator(
                   onRefresh: () => _onRefresh(ref),
                   child: txs.when(
-                    loading: () => ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                        SizedBox(height: 160),
-                        Center(child: CircularProgressIndicator()),
-                      ],
-                    ),
+                    loading: () => const ListSkeleton(),
                     error: (e, _) => ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
@@ -103,7 +102,7 @@ class TransactionsScreen extends ConsumerWidget {
                               icon: PhosphorIconsRegular.receipt,
                               title: 'Belum ada transaksi',
                               subtitle:
-                                  'Tarik ke bawah untuk pull dari server, atau tambah offline.',
+                                  'Tarik ke bawah untuk sync, atau tambah offline.',
                               action: FilledButton.tonalIcon(
                                 onPressed: () =>
                                     context.push('/transactions/add'),
@@ -115,68 +114,62 @@ class TransactionsScreen extends ConsumerWidget {
                         );
                       }
 
-                      return ListView.separated(
+                      final sections =
+                          <({String label, List<SpendingTransaction> items})>[];
+                      String? currentKey;
+                      for (final tx in items) {
+                        final key = AppDates.day(tx.spentAt);
+                        if (currentKey != key) {
+                          currentKey = key;
+                          sections.add(
+                            (label: key, items: <SpendingTransaction>[]),
+                          );
+                        }
+                        sections.last.items.add(tx);
+                      }
+
+                      return ListView.builder(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
-                        itemCount: items.length,
-                        separatorBuilder: (_, _) => const Gap(10),
-                        itemBuilder: (context, index) {
-                          final tx = items[index];
-                          final pending = tx.syncStatus != SyncStatus.synced;
-                          return Semantics(
-                            label:
-                                '${tx.spendingItemName}, ${currency.format(tx.amount)}'
-                                '${pending ? ', menunggu sync' : ', tersinkron'}',
-                            child: SurfaceCard(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
+                        itemCount: sections.length,
+                        itemBuilder: (context, sectionIndex) {
+                          final section = sections[sectionIndex];
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (sectionIndex > 0) const Gap(8),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: 4,
+                                  bottom: 8,
+                                ),
+                                child: Text(
+                                  section.label,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
                               ),
-                              child: Row(
-                                children: [
-                                  IconBadge(
-                                    icon: pending
-                                        ? PhosphorIconsRegular.cloudArrowUp
-                                        : PhosphorIconsRegular.checkCircle,
-                                    color: pending
-                                        ? scheme.tertiary
-                                        : scheme.primary,
+                              ...section.items.map((tx) {
+                                final pending =
+                                    tx.syncStatus != SyncStatus.synced;
+                                final groupKey = tx.categoryId == null
+                                    ? null
+                                    : groupByCatId[tx.categoryId!];
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: TransactionRow(
+                                    title: tx.spendingItemName,
+                                    amount: tx.amount,
+                                    categoryName: tx.categoryName,
+                                    groupKey: groupKey,
+                                    spentAt: null,
+                                    pending: pending,
                                   ),
-                                  const Gap(14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          tx.spendingItemName,
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const Gap(2),
-                                        Text(
-                                          '${tx.categoryName.isEmpty ? 'Item' : tx.categoryName}'
-                                          ' · ${AppDates.day(tx.spentAt)}'
-                                          '${pending ? ' · menunggu sync' : ''}',
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    currency.format(tx.amount),
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                                );
+                              }),
+                            ],
                           );
                         },
                       );
