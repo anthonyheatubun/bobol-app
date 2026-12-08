@@ -1,15 +1,34 @@
-/// Konfigurasi sumber metadata pembaruan APK (GitHub Releases).
+/// Konfigurasi pembaruan APK dari **private** GitHub Releases.
 ///
-/// Saat merilis APK baru:
-/// 1. Naikkan `version` di pubspec.yaml (mis. `1.0.1+2`).
-/// 2. Build APK: `flutter build apk --release`.
-/// 3. Buat GitHub Release (tag `v1.0.1`) dan upload:
-///    - `bobol-app.apk`
-///    - `version.json` (lihat contoh di root repo) dengan `apk_url` ke asset APK.
-/// 4. Pastikan [versionJsonUrl] mengarah ke release yang berisi `version.json`
-///    (pola `.../latest/download/version.json` mengikuti release terbaru).
+/// Source code boleh di repo public (`bobol-app`). Artifact APK hanya di repo
+/// private [`releasesRepo`] dan diunduh lewat GitHub API + token baca-saja.
+///
+/// Token **jangan di-commit**. Sisipkan saat build:
+/// ```bash
+/// flutter build apk --release \
+///   --dart-define=BOBOL_GH_RELEASE_TOKEN=github_pat_...
+/// ```
+///
+/// Token: Fine-grained PAT → Contents: Read pada repo `bobol-app-releases` saja.
 abstract final class AppUpdateConfig {
-  /// Ganti OWNER/REPO jika nama repositori GitHub berbeda.
-  static const versionJsonUrl =
-      'https://github.com/anthonyheatubun/bobol-app/releases/latest/download/version.json';
+  static const owner = 'anthonyheatubun';
+
+  /// Repo private khusus artifact (APK + version.json).
+  static const releasesRepo = 'bobol-app-releases';
+
+  static const versionAssetName = 'version.json';
+  static const defaultApkAssetName = 'bobol-app.apk';
+
+  /// Token baca-saja (dari `--dart-define=BOBOL_GH_RELEASE_TOKEN=...`).
+  static const releaseToken = String.fromEnvironment(
+    'BOBOL_GH_RELEASE_TOKEN',
+  );
+
+  static bool get hasReleaseToken => releaseToken.trim().isNotEmpty;
+
+  static String get latestReleaseApiUrl =>
+      'https://api.github.com/repos/$owner/$releasesRepo/releases/latest';
+
+  static String assetDownloadApiUrl(int assetId) =>
+      'https://api.github.com/repos/$owner/$releasesRepo/releases/assets/$assetId';
 }

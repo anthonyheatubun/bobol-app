@@ -7,6 +7,17 @@ String friendlyErrorMessage(Object error) {
       lower.contains('password salah')) {
     return 'Username/password salah. Pastikan jam perangkat benar (WIB), lalu ketuk ikon refresh password.';
   }
+  if (lower.contains('token rilis belum') ||
+      lower.contains('bobol_gh_release_token')) {
+    return 'Build ini belum punya token rilis private. Build ulang dengan BOBOL_GH_RELEASE_TOKEN.';
+  }
+  if (lower.contains('tanda tangan tidak cocok') ||
+      lower.contains('signing')) {
+    return 'APK ditolak karena tanda tangan tidak cocok dengan app terpasang.';
+  }
+  if (lower.contains('401') && lower.contains('github')) {
+    return 'Token rilis GitHub ditolak. Periksa fine-grained PAT (Contents: Read).';
+  }
   if (lower.contains('belum login') ||
       lower.contains('session habis') ||
       lower.contains('unauthorized') ||

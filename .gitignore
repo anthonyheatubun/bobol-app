@@ -48,3 +48,6 @@ app.*.map.json
 /emulator_*.png
 /tmp_*
 .tmp_api_probe/
+
+# Private release credentials (never commit)
+.secrets/

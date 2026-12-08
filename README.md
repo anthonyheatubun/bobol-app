@@ -30,19 +30,39 @@ flutter run
 
 Debug-only: **Force sync without health** skips `/api/health` (hidden in release builds).
 
-## Pembaruan APK (GitHub Releases)
+## Pembaruan APK (private GitHub Releases)
 
-Tombol **Pengaturan → Cek Pembaruan** membaca `version.json` dari release terbaru:
+- **Public:** repo ini (`bobol-app`) — source saja, **tanpa** APK di Releases.
+- **Private:** [`bobol-app-releases`](https://github.com/anthonyheatubun/bobol-app-releases) — `bobol-app.apk` + `version.json`.
+- App mengunduh lewat GitHub API + fine-grained PAT, lalu menolak APK yang **signing certificate**-nya tidak cocok dengan app terpasang.
 
-`https://github.com/anthonyheatubun/bobol-app/releases/latest/download/version.json`
+### Token (wajib untuk build yang bisa Cek Pembaruan)
 
-Saat merilis:
+1. Buat Fine-grained PAT: https://github.com/settings/personal-access-tokens/new  
+   - Resource owner: akun Anda  
+   - Repository access: only `bobol-app-releases`  
+   - Permissions: **Contents → Read-only**
+2. Simpan lokal (jangan commit):
 
-1. Naikkan `version` di `pubspec.yaml` (mis. `1.0.1+2` → `version_name` + `build_number`)
-2. `flutter build apk --release`
-3. Buat GitHub Release, upload `bobol-app.apk` dan `version.json` (lihat contoh di root)
-4. Pastikan `apk_url` di `version.json` mengarah ke asset APK release tersebut
-5. Sesuaikan URL di `lib/core/update/app_update_config.dart` jika nama repo berbeda
+```bash
+mkdir -p .secrets
+echo 'github_pat_...' > .secrets/gh_release_token
+```
+
+3. Build:
+
+```bash
+flutter build apk --release \
+  --dart-define=BOBOL_GH_RELEASE_TOKEN=$(cat .secrets/gh_release_token)
+cp build/app/outputs/flutter-apk/app-release.apk \
+   build/app/outputs/flutter-apk/bobol-app.apk
+```
+
+4. Upload ke repo **private** saja:
+
+```bash
+bash tool/release_private_apk.sh
+```
 
 ## Tests / CI
 
@@ -50,5 +70,3 @@ Saat merilis:
 flutter analyze
 flutter test
 ```
-
-GitHub Actions runs analyze + test on push/PR.

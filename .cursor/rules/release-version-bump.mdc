@@ -1,48 +1,39 @@
 ---
-description: Saat diminta release app, selalu naikkan version sebelum build/publish
+description: Saat diminta release app, selalu naikkan version; APK hanya ke repo private
 alwaysApply: true
 ---
 
-# Release App → Selalu Naikkan Version
+# Release App → Version Bump + Artifact Private
 
 Setiap kali user meminta **release**, **rilis**, **publish APK**, atau **buat GitHub Release**, **wajib** menaikkan version dulu. Jangan build/upload tanpa bump.
 
+## Publik vs private
+
+- **Public** (`anthonyheatubun/bobol-app`): source code saja. **Jangan** upload APK / `version.json` ke Releases repo ini.
+- **Private** (`anthonyheatubun/bobol-app-releases`): hanya artifact (`bobol-app.apk` + `version.json`).
+- App mengunduh lewat GitHub API + `BOBOL_GH_RELEASE_TOKEN`, lalu menolak APK yang signing-nya tidak cocok.
+
 ## Yang harus di-update (sinkron)
 
-1. **`pubspec.yaml`** — format `version_name+build_number` (contoh: `1.0.0+1` → `1.0.1+2`)
+1. **`pubspec.yaml`** — `version_name+build_number` (contoh: `1.0.1+2` → `1.0.2+3`)
 2. **`version.json`** (root) — selaraskan:
-   - `version_name` = bagian sebelum `+`
-   - `build_number` = angka setelah `+` (harus **lebih besar** dari build terpasang)
-   - `apk_url` = URL asset APK di GitHub Release tag baru
-   - `changelog` = ringkasan perubahan rilis ini
-
-## Aturan bump
-
-- **`build_number`**: selalu +1 (atau lebih) dari nilai sebelumnya — ini yang dipakai app untuk cek update.
-- **`version_name`**: naikkan patch (`1.0.0` → `1.0.1`) untuk rilis biasa; minor/major hanya jika user meminta.
-- Jangan reuse `build_number` atau tag release yang sudah pernah dipakai.
-
-## Contoh
-
-```yaml
-# pubspec.yaml — sebelum
-version: 1.0.0+1
-# sesudah
-version: 1.0.1+2
-```
-
-```json
-{
-  "version_name": "1.0.1",
-  "build_number": 2,
-  "apk_url": "https://github.com/anthonyheatubun/bobol-app/releases/download/v1.0.1/bobol-app.apk",
-  "changelog": "- Perbaikan …"
-}
-```
+   - `version_name`, `build_number`
+   - `apk_asset`: `"bobol-app.apk"` (bukan URL publik)
+   - `changelog`
 
 ## Urutan kerja release
 
 1. Bump `pubspec.yaml` + `version.json`
-2. Build APK (`flutter build apk --release`)
-3. Buat GitHub Release (tag `v{version_name}`) + upload `bobol-app.apk` dan `version.json`
-4. Konfirmasi ke user versi baru yang dipakai
+2. Pastikan token ada di `.secrets/gh_release_token` (gitignored)
+3. Build:
+   ```bash
+   flutter build apk --release \
+     --dart-define=BOBOL_GH_RELEASE_TOKEN=$(cat .secrets/gh_release_token)
+   cp build/app/outputs/flutter-apk/app-release.apk \
+      build/app/outputs/flutter-apk/bobol-app.apk
+   ```
+4. Upload **hanya** ke private repo:
+   ```bash
+   bash tool/release_private_apk.sh
+   ```
+5. Jangan `gh release create` ke repo public `bobol-app`
