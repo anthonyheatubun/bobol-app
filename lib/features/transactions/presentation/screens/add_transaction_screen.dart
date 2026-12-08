@@ -1,0 +1,371 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+
+import '../../../../core/database/app_database.dart';
+import '../../../../core/providers/core_providers.dart';
+import '../../../../core/utils/date_formatters.dart';
+import '../../../../core/utils/idr_input_formatter.dart';
+import '../../../../core/utils/user_facing_error.dart';
+import '../../../../core/widgets/ui_kit.dart';
+import '../providers/transactions_providers.dart';
+
+final _idr = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ');
+
+class AddTransactionScreen extends ConsumerStatefulWidget {
+  const AddTransactionScreen({super.key});
+
+  @override
+  ConsumerState<AddTransactionScreen> createState() =>
+      _AddTransactionScreenState();
+}
+
+class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _amountCtrl = TextEditingController();
+  final _noteCtrl = TextEditingController();
+  SpendingItem? _selectedItem;
+  DateTime _spentAt = DateTime.now();
+  bool _saving = false;
+  bool _pullingMasters = false;
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _spentAt,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+    );
+    if (picked != null) setState(() => _spentAt = picked);
+  }
+
+  Future<void> _pullMasters() async {
+    setState(() => _pullingMasters = true);
+    try {
+      await ref.read(syncServiceProvider).pullMasters();
+      ref.invalidate(spendingItemsProvider);
+      ref.invalidate(categoriesProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Master berhasil ditarik')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyErrorMessage(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _pullingMasters = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final item = _selectedItem;
+    if (item == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih spending item')),
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      final amount = IdrInputFormatter.parseDigits(_amountCtrl.text);
+      if (amount == null || amount <= 0) {
+        throw StateError('Jumlah tidak valid');
+      }
+      final categories = ref.read(categoriesProvider).asData?.value ?? const [];
+      final categoryName = categories
+          .where((c) => c.id == item.categoryId)
+          .map((c) => c.name)
+          .firstOrNull;
+      await ref.read(addTransactionProvider).submit(
+            amount: amount,
+            spendingItemId: item.id,
+            spendingItemName: item.name,
+            categoryId: item.categoryId,
+            categoryName: categoryName,
+            spentAt: _spentAt,
+            note: _noteCtrl.text,
+          );
+      if (mounted) context.pop();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyimpan: ${friendlyErrorMessage(e)}')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final itemsAsync = ref.watch(spendingItemsProvider);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Tambah transaksi')),
+      body: AppScaffoldBackground(
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            children: [
+              SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconBadge(icon: PhosphorIconsRegular.receipt),
+                        const Gap(12),
+                        Expanded(
+                          child: Text(
+                            'Simpan offline dulu',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Gap(6),
+                    Text(
+                      'Transaksi masuk antrian sync saat server online.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              const Gap(16),
+              itemsAsync.when(
+                loading: () => const LinearProgressIndicator(),
+                error: (e, _) => AppErrorState(
+                  error: e,
+                  title: 'Gagal memuat item',
+                  onRetry: () => ref.invalidate(spendingItemsProvider),
+                ),
+                data: (items) {
+                  if (items.isEmpty) {
+                    return SurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Belum ada spending item',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const Gap(6),
+                          Text(
+                            'Tarik master dari server, atau buka halaman Master.',
+                            style:
+                                Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                          ),
+                          const Gap(14),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.tonalIcon(
+                                onPressed:
+                                    _pullingMasters ? null : _pullMasters,
+                                icon: _pullingMasters
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        PhosphorIconsRegular.downloadSimple,
+                                      ),
+                                label: Text(
+                                  _pullingMasters
+                                      ? 'Menarik…'
+                                      : 'Tarik master',
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => context.push('/masters'),
+                                icon: const Icon(
+                                  PhosphorIconsRegular.squaresFour,
+                                ),
+                                label: const Text('Buka Master'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<SpendingItem>(
+                        // ignore: deprecated_member_use
+                        value: _selectedItem,
+                        decoration: const InputDecoration(
+                          labelText: 'Spending item',
+                          prefixIcon: Icon(PhosphorIconsRegular.tag),
+                        ),
+                        items: items
+                            .map(
+                              (i) => DropdownMenuItem(
+                                value: i,
+                                child: Text(
+                                  i.budgetAmount > 0
+                                      ? '${i.name} · budget ${_idr.format(i.budgetAmount)}'
+                                      : i.name,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) => setState(() => _selectedItem = v),
+                        validator: (v) => v == null ? 'Wajib dipilih' : null,
+                      ),
+                      if (_selectedItem != null &&
+                          _selectedItem!.budgetAmount > 0) ...[
+                        const Gap(10),
+                        SurfaceCard(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                PhosphorIconsRegular.piggyBank,
+                                size: 18,
+                                color: scheme.secondary,
+                              ),
+                              const Gap(10),
+                              Expanded(
+                                child: Text(
+                                  'Budget item ${_idr.format(_selectedItem!.budgetAmount)} / bulan',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+              const Gap(14),
+              TextFormField(
+                controller: _amountCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  IdrInputFormatter(),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Jumlah',
+                  prefixText: 'Rp ',
+                  prefixIcon: Icon(PhosphorIconsRegular.currencyCircleDollar),
+                  helperText: 'Contoh: 25.000',
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return 'Wajib diisi';
+                  final parsed = IdrInputFormatter.parseDigits(v);
+                  if (parsed == null || parsed <= 0) {
+                    return 'Masukkan jumlah valid';
+                  }
+                  return null;
+                },
+              ),
+              const Gap(14),
+              SurfaceCard(
+                onTap: _pickDate,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    IconBadge(
+                      icon: PhosphorIconsRegular.calendarBlank,
+                      size: 40,
+                    ),
+                    const Gap(12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tanggal',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          Text(
+                            AppDates.day(_spentAt),
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      PhosphorIconsRegular.caretRight,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+              const Gap(14),
+              TextFormField(
+                controller: _noteCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Catatan (opsional)',
+                  alignLabelWithHint: true,
+                  prefixIcon: Icon(PhosphorIconsRegular.notePencil),
+                ),
+              ),
+              const Gap(24),
+              FilledButton.icon(
+                onPressed: _saving ? null : _submit,
+                icon: _saving
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(PhosphorIconsRegular.floppyDisk),
+                label: Text(_saving ? 'Menyimpan…' : 'Simpan offline'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

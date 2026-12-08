@@ -1,0 +1,139 @@
+import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../features/transactions/data/transaction_remote_ds.dart';
+import '../database/app_database.dart';
+import '../network/connectivity_gate.dart';
+import '../settings/settings_keys.dart';
+import 'sync_status.dart';
+
+class SyncService {
+  SyncService({
+    required AppDatabase db,
+    required TransactionRemoteDs remote,
+    required ConnectivityGate connectivityGate,
+    required SharedPreferences prefs,
+    required String deviceId,
+    required bool Function() forceMockOnline,
+  })  : _db = db,
+        _remote = remote,
+        _gate = connectivityGate,
+        _prefs = prefs,
+        _deviceId = deviceId,
+        _forceMockOnline = forceMockOnline {
+    final raw = _prefs.getString(SettingsKeys.lastSyncAt);
+    if (raw != null) {
+      _lastSyncAt = DateTime.tryParse(raw);
+    }
+  }
+
+  final AppDatabase _db;
+  final TransactionRemoteDs _remote;
+  final ConnectivityGate _gate;
+  final SharedPreferences _prefs;
+  final String _deviceId;
+  final bool Function() _forceMockOnline;
+
+  DateTime? _lastSyncAt;
+  String? _lastError;
+  bool _running = false;
+
+  DateTime? get lastSyncAt => _lastSyncAt;
+  String? get lastError => _lastError;
+
+  Future<SyncUiStatus> currentStatus({required int pendingCount}) async {
+    final network = await _gate.hasNetwork();
+    final server = await _gate.canSync(forceMockOnline: _forceMockOnline());
+    return SyncUiStatus(
+      isNetworkUp: network,
+      isServerReachable: server,
+      pendingCount: pendingCount,
+      lastSyncAt: _lastSyncAt,
+      lastError: _lastError,
+    );
+  }
+
+  /// Push pending/failed local txs + incremental pull from server.
+  Future<int> trySync() async {
+    if (_running) return 0;
+    _running = true;
+    var synced = 0;
+
+    try {
+      final allowed = await _gate.canSync(forceMockOnline: _forceMockOnline());
+      if (!allowed) {
+        _lastError = 'Sync dilewati: jaringan/server belum siap';
+        return 0;
+      }
+
+      // Include failed rows in the outbox, then normalize them to pending.
+      await _db.requeueFailed();
+      final pending = await _db.getPendingTransactions();
+      final cursor = _prefs.getString(SettingsKeys.expensesUpdatedSince);
+
+      final result = await _remote.syncPush(
+        pending: pending,
+        deviceId: _deviceId,
+        expensesUpdatedSince: cursor,
+      );
+
+      for (final item in result.pushed) {
+        await _db.markSynced(id: item.clientId, serverId: item.serverId);
+        synced++;
+      }
+      for (final item in result.failed) {
+        if (item.clientId.isNotEmpty) {
+          await _db.markFailed(item.clientId);
+        }
+      }
+
+      synced += result.pulledExpenses;
+
+      final now = DateTime.now().toUtc();
+      _lastSyncAt = now;
+      await _prefs.setString(SettingsKeys.lastSyncAt, now.toIso8601String());
+      // Advance pull cursor after a successful round-trip.
+      await _prefs.setString(
+        SettingsKeys.expensesUpdatedSince,
+        now.toIso8601String(),
+      );
+
+      _lastError = result.failed.isEmpty
+          ? null
+          : result.failed.map((e) => e.error).join('; ');
+      return synced;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        _lastError = 'Belum login / session habis. Login dulu.';
+      } else {
+        _lastError = e.message ?? e.toString();
+      }
+      return synced;
+    } catch (e) {
+      _lastError = e.toString();
+      return synced;
+    } finally {
+      _running = false;
+    }
+  }
+
+  Future<void> pullMasters() async {
+    final allowed = await _gate.canSync(forceMockOnline: _forceMockOnline());
+    if (!allowed) {
+      throw StateError('Server tidak reachable');
+    }
+    final remote = _remote;
+    if (remote is ApiTransactionRemoteDs) {
+      try {
+        await remote.pullMastersOnly();
+        final now = DateTime.now().toUtc().toIso8601String();
+        await _prefs.setString(SettingsKeys.mastersLastPulled, now);
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 401) {
+          throw StateError('Belum login / session habis. Login dulu.');
+        }
+        rethrow;
+      }
+    }
+  }
+}

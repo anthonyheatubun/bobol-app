@@ -1,0 +1,61 @@
+import 'package:drift/drift.dart';
+
+enum SyncStatus {
+  pending,
+  synced,
+  failed,
+}
+
+/// Local expense. [id] is the client UUID used for idempotent sync.
+class Transactions extends Table {
+  TextColumn get id => text()();
+
+  IntColumn get amount => integer()();
+
+  TextColumn get spendingItemId => text()();
+
+  TextColumn get spendingItemName => text().withDefault(const Constant(''))();
+
+  TextColumn get categoryId => text().nullable()();
+
+  TextColumn get categoryName => text().withDefault(const Constant(''))();
+
+  DateTimeColumn get spentAt => dateTime()();
+
+  TextColumn get note => text().nullable()();
+
+  IntColumn get syncStatus => intEnum<SyncStatus>()();
+
+  DateTimeColumn get createdAt => dateTime()();
+
+  DateTimeColumn get updatedAt => dateTime()();
+
+  TextColumn get serverId => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Categories extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get groupKey => text().named('group_key')();
+  TextColumn get groupLabel => text().withDefault(const Constant(''))();
+  IntColumn get sort => integer().withDefault(const Constant(0))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SpendingItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get categoryId => text()();
+  IntColumn get sort => integer().withDefault(const Constant(0))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  IntColumn get budgetAmount => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
