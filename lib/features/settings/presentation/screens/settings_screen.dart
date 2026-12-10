@@ -86,12 +86,111 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _logout() async {
+    final session = ref.read(sessionTypeProvider);
+    if (session?.isHybrid ?? false) {
+      await ref.read(authServiceProvider).logout();
+    }
+    await ref.read(localAuthServiceProvider).logout();
+    await ref.read(sessionTypeProvider.notifier).clear();
+    ref.invalidate(authLoggedInProvider);
+    ref.invalidate(syncUiStatusProvider);
+    if (mounted) context.go('/login');
+  }
+
+  Future<void> _changeLocalCredentials() async {
+    final currentCtrl = TextEditingController();
+    final userCtrl = TextEditingController(
+      text: ref.read(localAuthServiceProvider).username,
+    );
+    final passCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ubah akun offline'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: currentCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Password saat ini',
+                ),
+              ),
+              const Gap(12),
+              TextField(
+                controller: userCtrl,
+                decoration: const InputDecoration(labelText: 'Username baru'),
+              ),
+              const Gap(12),
+              TextField(
+                controller: passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Password baru'),
+              ),
+              const Gap(12),
+              TextField(
+                controller: confirmCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Ulangi password baru',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (passCtrl.text != confirmCtrl.text) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Konfirmasi password tidak cocok')),
+      );
+      return;
+    }
+    try {
+      await ref.read(localAuthServiceProvider).changeCredentials(
+            currentPassword: currentCtrl.text,
+            newUsername: userCtrl.text,
+            newPassword: passCtrl.text,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Akun offline diperbarui')),
+      );
+      setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyErrorMessage(e))),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final mockOnline = ref.watch(mockServerOnlineProvider);
     final syncStatus = ref.watch(syncUiStatusProvider);
     final loggedIn = ref.watch(authLoggedInProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final session = ref.watch(sessionTypeProvider);
+    final offline = session?.isOffline ?? false;
+    final hybrid = session?.isHybrid ?? false;
+    final localUser = ref.watch(localAuthServiceProvider).username;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan')),
@@ -101,53 +200,73 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             const SectionHeader(
               title: 'Akun',
-              subtitle: 'Sesi spending-monitor',
+              subtitle: 'Sesi aplikasi',
             ),
             const Gap(10),
             SurfaceCard(
               child: loggedIn.when(
-                data: (ok) => Row(
+                data: (ok) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    IconBadge(
-                      icon: ok
-                          ? PhosphorIconsRegular.userCircleCheck
-                          : PhosphorIconsRegular.userCircle,
-                      color: ok
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.tertiary,
+                    Row(
+                      children: [
+                        IconBadge(
+                          icon: ok
+                              ? (offline
+                                  ? PhosphorIconsRegular.house
+                                  : PhosphorIconsRegular.userCircleCheck)
+                              : PhosphorIconsRegular.userCircle,
+                          color: ok
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.tertiary,
+                        ),
+                        const Gap(14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                ok
+                                    ? (offline
+                                        ? 'Offline · $localUser'
+                                        : 'Hybrid · server')
+                                    : 'Belum masuk',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                ok
+                                    ? (offline
+                                        ? 'Data hanya di perangkat ini'
+                                        : 'Siap sync & laporan server')
+                                    : 'Login untuk memakai app',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            if (ok) {
+                              await _logout();
+                            } else {
+                              context.push('/login');
+                            }
+                          },
+                          child: Text(ok ? 'Keluar' : 'Masuk'),
+                        ),
+                      ],
                     ),
-                    const Gap(14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            ok ? 'Sudah masuk' : 'Belum masuk',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          Text(
-                            ok
-                                ? 'Siap sync & laporan'
-                                : 'Login untuk akses API',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
+                    if (ok && offline) ...[
+                      const Gap(12),
+                      OutlinedButton.icon(
+                        onPressed: _changeLocalCredentials,
+                        icon: const Icon(PhosphorIconsRegular.password),
+                        label: const Text('Ubah username / password'),
                       ),
-                    ),
-                    FilledButton.tonal(
-                      onPressed: () async {
-                        if (ok) {
-                          await ref.read(authServiceProvider).logout();
-                          ref.invalidate(authLoggedInProvider);
-                        } else {
-                          context.push('/login');
-                        }
-                      },
-                      child: Text(ok ? 'Keluar' : 'Masuk'),
-                    ),
+                    ],
                   ],
                 ),
                 loading: () => const LinearProgressIndicator(),
@@ -198,132 +317,166 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
             ),
-            const Gap(22),
-            const SectionHeader(
-              title: 'Sinkronisasi',
-              subtitle: 'Status & aksi manual',
-            ),
-            const Gap(10),
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  syncStatus.when(
-                    data: (s) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SyncStatusBadge(status: s),
-                        if (s.lastSyncAt != null) ...[
-                          const Gap(10),
-                          Text(
-                            'Sync terakhir: ${AppDates.day(s.lastSyncAt)} · ${DateFormat.Hm().format(s.lastSyncAt!)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
+            if (hybrid) ...[
+              const Gap(22),
+              const SectionHeader(
+                title: 'Sinkronisasi',
+                subtitle: 'Status & aksi manual',
+              ),
+              const Gap(10),
+              SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    syncStatus.when(
+                      data: (s) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SyncStatusBadge(status: s),
+                          if (s.lastSyncAt != null) ...[
+                            const Gap(10),
+                            Text(
+                              'Sync terakhir: ${AppDates.day(s.lastSyncAt)} · ${DateFormat.Hm().format(s.lastSyncAt!)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                          if (s.lastError != null) ...[
+                            const Gap(6),
+                            Text(
+                              friendlyErrorMessage(s.lastError!),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                            ),
+                          ],
                         ],
-                        if (s.lastError != null) ...[
-                          const Gap(6),
-                          Text(
-                            friendlyErrorMessage(s.lastError!),
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    loading: () => const SyncStatusBadge.loading(),
-                    error: (e, _) => Text(friendlyErrorMessage(e)),
-                  ),
-                  const Gap(14),
-                  if (kDebugMode) ...[
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      secondary: const Icon(PhosphorIconsRegular.cloud),
-                      title: const Text('Paksa sync tanpa health'),
-                      subtitle: const Text(
-                        'Lewati cek /api/health (debug)',
                       ),
-                      value: mockOnline,
-                      onChanged: (v) async {
-                        await ref
-                            .read(mockServerOnlineProvider.notifier)
-                            .setOnline(v);
-                        ref.invalidate(syncUiStatusProvider);
-                      },
+                      loading: () => const SyncStatusBadge.loading(),
+                      error: (e, _) => Text(friendlyErrorMessage(e)),
                     ),
-                    const Gap(8),
-                  ],
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _syncing ? null : _syncNow,
-                          icon: _syncing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(PhosphorIconsRegular.arrowsClockwise),
-                          label: Text(_syncing ? 'Sync…' : 'Sync sekarang'),
+                    const Gap(14),
+                    if (kDebugMode) ...[
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: const Icon(PhosphorIconsRegular.cloud),
+                        title: const Text('Paksa sync tanpa health'),
+                        subtitle: const Text(
+                          'Lewati cek /api/health (debug)',
                         ),
+                        value: mockOnline,
+                        onChanged: (v) async {
+                          await ref
+                              .read(mockServerOnlineProvider.notifier)
+                              .setOnline(v);
+                          ref.invalidate(syncUiStatusProvider);
+                        },
                       ),
                       const Gap(8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pulling ? null : _pullMasters,
-                          icon: const Icon(PhosphorIconsRegular.downloadSimple),
-                          label: Text(
-                            _pulling ? 'Menarik…' : 'Tarik master',
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _syncing ? null : _syncNow,
+                            icon: _syncing
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    PhosphorIconsRegular.arrowsClockwise,
+                                  ),
+                            label: Text(_syncing ? 'Sync…' : 'Sync sekarang'),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const Gap(22),
-            const SectionHeader(
-              title: 'Server',
-              subtitle: 'URL API dasar',
-            ),
-            const Gap(10),
-            SurfaceCard(
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _baseUrlCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Base URL API',
-                      hintText: 'https://spending.anthonyheatubun.com',
-                      prefixIcon: Icon(PhosphorIconsRegular.link),
-                    ),
-                    onSubmitted: _saveBaseUrl,
-                  ),
-                  const Gap(10),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.tonal(
-                      onPressed: () => _saveBaseUrl(_baseUrlCtrl.text),
-                      child: const Text('Simpan URL'),
-                    ),
-                  ),
-                  const Gap(8),
-                  Text(
-                    'Device ID: ${ref.watch(deviceIdProvider)}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant,
+                        const Gap(8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _pulling ? null : _pullMasters,
+                            icon: const Icon(
+                              PhosphorIconsRegular.downloadSimple,
+                            ),
+                            label: Text(
+                              _pulling ? 'Menarik…' : 'Tarik master',
+                            ),
+                          ),
                         ),
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const Gap(22),
+              const SectionHeader(
+                title: 'Server',
+                subtitle: 'URL API dasar',
+              ),
+              const Gap(10),
+              SurfaceCard(
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _baseUrlCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Base URL API',
+                        hintText: 'https://spending.anthonyheatubun.com',
+                        prefixIcon: Icon(PhosphorIconsRegular.link),
+                      ),
+                      onSubmitted: _saveBaseUrl,
+                    ),
+                    const Gap(10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton.tonal(
+                        onPressed: () => _saveBaseUrl(_baseUrlCtrl.text),
+                        child: const Text('Simpan URL'),
+                      ),
+                    ),
+                    const Gap(8),
+                    Text(
+                      'Device ID: ${ref.watch(deviceIdProvider)}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (offline) ...[
+              const Gap(22),
+              const SectionHeader(
+                title: 'Mode offline',
+                subtitle: 'Tanpa sinkronisasi server',
+              ),
+              const Gap(10),
+              SurfaceCard(
+                child: Row(
+                  children: [
+                    IconBadge(
+                      icon: PhosphorIconsRegular.house,
+                      color: Theme.of(context).colorScheme.secondary,
+                    ),
+                    const Gap(14),
+                    Expanded(
+                      child: Text(
+                        'Semua CRUD disimpan di perangkat. Login Server '
+                        'hanya untuk pemilik (hybrid sync).',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const Gap(22),
             const SectionHeader(
               title: 'Aplikasi',

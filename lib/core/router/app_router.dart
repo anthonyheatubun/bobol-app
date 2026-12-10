@@ -12,6 +12,7 @@ import '../../features/reports/presentation/screens/plan_screen.dart';
 import '../../features/reports/presentation/screens/reports_hub_screen.dart';
 import '../../features/reports/presentation/screens/wealth_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
+import '../../features/transactions/domain/transaction.dart';
 import '../../features/transactions/presentation/screens/add_transaction_screen.dart';
 import '../../features/transactions/presentation/screens/transactions_screen.dart';
 import '../providers/core_providers.dart';
@@ -86,10 +87,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/transactions/add',
-        pageBuilder: (context, state) => fadeSlideUpPage(
-          key: state.pageKey,
-          child: const AddTransactionScreen(),
-        ),
+        pageBuilder: (context, state) {
+          final existing = state.extra is SpendingTransaction
+              ? state.extra as SpendingTransaction
+              : null;
+          return fadeSlideUpPage(
+            key: state.pageKey,
+            child: AddTransactionScreen(existing: existing),
+          );
+        },
       ),
       GoRoute(
         path: '/reports/history',

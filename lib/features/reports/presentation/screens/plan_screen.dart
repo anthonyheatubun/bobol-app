@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../../core/providers/core_providers.dart';
 import '../../../../core/utils/budget_variance.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/ui_kit.dart';
 import '../providers/reports_providers.dart';
 import '../widgets/category_plan_chart.dart';
 import '../widgets/month_selector.dart';
+import '../widgets/offline_finance_dialogs.dart';
 
 class PlanScreen extends ConsumerWidget {
   const PlanScreen({super.key});
@@ -18,12 +20,73 @@ class PlanScreen extends ConsumerWidget {
     await ref.read(planProvider.future);
   }
 
+  Future<void> _offlineActions(BuildContext context, WidgetRef ref) async {
+    final month = ref.read(selectedReportMonthProvider);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(PhosphorIconsRegular.trendUp),
+              title: const Text('Tambah income'),
+              onTap: () => Navigator.pop(ctx, 'income'),
+            ),
+            ListTile(
+              leading: const Icon(PhosphorIconsRegular.piggyBank),
+              title: const Text('Tambah saving'),
+              onTap: () => Navigator.pop(ctx, 'saving'),
+            ),
+            ListTile(
+              leading: const Icon(PhosphorIconsRegular.shieldCheck),
+              title: const Text('Atur buffer'),
+              onTap: () => Navigator.pop(ctx, 'buffer'),
+            ),
+            const Gap(8),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || choice == null) return;
+    if (choice == 'buffer') {
+      final plan = ref.read(planProvider).asData?.value.data['plan'];
+      final buffer = plan is Map
+          ? ((plan['buffer'] as num?)?.toInt() ?? 0)
+          : 0;
+      await showOfflineBufferDialog(
+        context,
+        ref,
+        month: month,
+        initialBuffer: buffer,
+      );
+      return;
+    }
+    await showOfflinePlanLineDialog(
+      context,
+      ref,
+      month: month,
+      kind: choice,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(planProvider);
+    final offline = ref.watch(isOfflineSessionProvider);
     final scheme = Theme.of(context).colorScheme;
+    final month = ref.watch(selectedReportMonthProvider);
 
     return Scaffold(
+      floatingActionButton: offline
+          ? FloatingActionButton.extended(
+              heroTag: 'fab-plan-offline',
+              onPressed: () => _offlineActions(context, ref),
+              icon: const Icon(PhosphorIconsRegular.plus),
+              label: const Text('Kelola plan'),
+            )
+          : null,
       appBar: AppBar(
         title: const Text('Budget plan'),
         actions: [
@@ -69,7 +132,16 @@ class PlanScreen extends ConsumerWidget {
                   AppEmptyState(
                     icon: PhosphorIconsRegular.notepad,
                     title: 'Belum ada plan',
-                    subtitle: 'Belum ada budget plan untuk bulan ini.',
+                    subtitle: offline
+                        ? 'Isi budget item di Master, atau tambah income/saving.'
+                        : 'Belum ada budget plan untuk bulan ini.',
+                    action: offline
+                        ? FilledButton.tonalIcon(
+                            onPressed: () => _offlineActions(context, ref),
+                            icon: const Icon(PhosphorIconsRegular.plus),
+                            label: const Text('Kelola plan offline'),
+                          )
+                        : null,
                   ),
                 ],
               );
@@ -220,12 +292,26 @@ class PlanScreen extends ConsumerWidget {
                 else
                   ...incomes.map((raw) {
                     final i = raw as Map<String, dynamic>;
-                    return PlanVsRealRow(
+                    final row = PlanVsRealRow(
                       title: '${i['name']}',
                       planned: (i['planned'] as num?) ?? 0,
                       realized: (i['realized'] as num?) ?? 0,
                       kind: BudgetCompareKind.earn,
                       icon: PhosphorIconsRegular.trendUp,
+                    );
+                    if (!offline || i['id'] == null) return row;
+                    return InkWell(
+                      onTap: () => showOfflinePlanLineDialog(
+                        context,
+                        ref,
+                        month: month,
+                        kind: 'income',
+                        id: '${i['id']}',
+                        initialName: '${i['name']}',
+                        initialPlanned: (i['planned'] as num?)?.toInt(),
+                        initialRealized: (i['realized'] as num?)?.toInt(),
+                      ),
+                      child: row,
                     );
                   }),
                 const Gap(8),
@@ -236,12 +322,26 @@ class PlanScreen extends ConsumerWidget {
                 else
                   ...savings.map((raw) {
                     final s = raw as Map<String, dynamic>;
-                    return PlanVsRealRow(
+                    final row = PlanVsRealRow(
                       title: '${s['name']}',
                       planned: (s['planned'] as num?) ?? 0,
                       realized: (s['realized'] as num?) ?? 0,
                       kind: BudgetCompareKind.earn,
                       icon: PhosphorIconsRegular.piggyBank,
+                    );
+                    if (!offline || s['id'] == null) return row;
+                    return InkWell(
+                      onTap: () => showOfflinePlanLineDialog(
+                        context,
+                        ref,
+                        month: month,
+                        kind: 'saving',
+                        id: '${s['id']}',
+                        initialName: '${s['name']}',
+                        initialPlanned: (s['planned'] as num?)?.toInt(),
+                        initialRealized: (s['realized'] as num?)?.toInt(),
+                      ),
+                      child: row,
                     );
                   }),
                 const Gap(8),

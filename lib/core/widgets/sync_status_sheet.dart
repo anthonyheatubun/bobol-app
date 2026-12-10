@@ -67,6 +67,36 @@ class _SyncStatusSheetState extends ConsumerState<_SyncStatusSheet> {
           onRetry: () => ref.invalidate(syncUiStatusProvider),
         ),
         data: (SyncUiStatus s) {
+          if (s.offlineMode) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Mode offline',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Gap(12),
+                SyncStatusBadge(status: s),
+                const Gap(14),
+                Text(
+                  'Data hanya di perangkat ini. Sync server tidak aktif. '
+                  'Login Server (pemilik) untuk mode hybrid.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+                const Gap(18),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Mengerti'),
+                ),
+              ],
+            );
+          }
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

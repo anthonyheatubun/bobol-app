@@ -66,32 +66,38 @@ class SyncStatusBadge extends StatelessWidget {
     }
 
     final current = status!;
-    final (icon, bg, fg) = switch ((
-      current.isNetworkUp,
-      current.isServerReachable,
-      current.hasPending,
-    )) {
-      (false, _, _) => (
-          PhosphorIconsRegular.wifiSlash,
-          scheme.errorContainer,
-          scheme.onErrorContainer,
-        ),
-      (true, false, _) => (
-          PhosphorIconsRegular.cloudSlash,
-          scheme.tertiaryContainer,
-          scheme.onTertiaryContainer,
-        ),
-      (true, true, true) => (
-          PhosphorIconsRegular.cloudArrowUp,
-          scheme.primaryContainer,
-          scheme.onPrimaryContainer,
-        ),
-      _ => (
-          PhosphorIconsRegular.cloudCheck,
-          scheme.primaryContainer,
-          scheme.onPrimaryContainer,
-        ),
-    };
+    final (icon, bg, fg) = current.offlineMode
+        ? (
+            PhosphorIconsRegular.house,
+            scheme.secondaryContainer,
+            scheme.onSecondaryContainer,
+          )
+        : switch ((
+            current.isNetworkUp,
+            current.isServerReachable,
+            current.hasPending,
+          )) {
+            (false, _, _) => (
+                PhosphorIconsRegular.wifiSlash,
+                scheme.errorContainer,
+                scheme.onErrorContainer,
+              ),
+            (true, false, _) => (
+                PhosphorIconsRegular.cloudSlash,
+                scheme.tertiaryContainer,
+                scheme.onTertiaryContainer,
+              ),
+            (true, true, true) => (
+                PhosphorIconsRegular.cloudArrowUp,
+                scheme.primaryContainer,
+                scheme.onPrimaryContainer,
+              ),
+            _ => (
+                PhosphorIconsRegular.cloudCheck,
+                scheme.primaryContainer,
+                scheme.onPrimaryContainer,
+              ),
+          };
 
     final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

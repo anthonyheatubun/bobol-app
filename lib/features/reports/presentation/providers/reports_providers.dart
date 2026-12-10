@@ -4,10 +4,21 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/core_providers.dart';
+import '../../data/local_reports_builder.dart';
+import '../../data/offline_finance_repository.dart';
 import '../../data/reports_api.dart';
 
 final reportsApiProvider = Provider<ReportsApi>((ref) {
   return ReportsApi(ref.watch(dioProvider).requireValue);
+});
+
+final localReportsBuilderProvider = Provider<LocalReportsBuilder>((ref) {
+  return LocalReportsBuilder(ref.watch(databaseProvider));
+});
+
+final offlineFinanceRepositoryProvider =
+    Provider<OfflineFinanceRepository>((ref) {
+  return OfflineFinanceRepository(ref.watch(databaseProvider));
 });
 
 String currentMonthLabel([DateTime? at]) {
@@ -57,7 +68,30 @@ Future<ReportBundle> _fetchReport(
   required String kind,
   required String month,
   required Future<Map<String, dynamic>> Function() fetch,
+  Future<Map<String, dynamic>> Function()? offlineBuild,
 }) async {
+  final offline = ref.watch(isOfflineSessionProvider);
+  if (offline) {
+    if (offlineBuild != null) {
+      final data = await offlineBuild();
+      return ReportBundle(data: data);
+    }
+    final cached = _readReportCache(ref, kind, month);
+    if (cached != null) {
+      return ReportBundle(data: cached, fromCache: true);
+    }
+    return ReportBundle(
+      data: {
+        'month': month,
+        'offline': true,
+        'series': const <dynamic>[],
+        'items': const <dynamic>[],
+        'categories': const <dynamic>[],
+        'message': 'Laporan server tidak tersedia di mode offline',
+      },
+      fromCache: true,
+    );
+  }
   try {
     final data = await fetch();
     await _writeReportCache(ref, kind, month, data);
@@ -79,32 +113,38 @@ Future<ReportBundle> _fetchReport(
 final historyProvider =
     FutureProvider.autoDispose<ReportBundle>((ref) async {
   final month = ref.watch(selectedReportMonthProvider);
+  final builder = ref.watch(localReportsBuilderProvider);
   return _fetchReport(
     ref,
     kind: 'history',
     month: month,
     fetch: () =>
         ref.watch(reportsApiProvider).history(month: month, grain: 'week'),
+    offlineBuild: () => builder.history(month),
   );
 });
 
 final planProvider = FutureProvider.autoDispose<ReportBundle>((ref) async {
   final month = ref.watch(selectedReportMonthProvider);
+  final builder = ref.watch(localReportsBuilderProvider);
   return _fetchReport(
     ref,
     kind: 'plan',
     month: month,
     fetch: () => ref.watch(reportsApiProvider).plan(month: month),
+    offlineBuild: () => builder.plan(month),
   );
 });
 
 final wealthProvider = FutureProvider.autoDispose<ReportBundle>((ref) async {
   final month = ref.watch(selectedReportMonthProvider);
+  final builder = ref.watch(localReportsBuilderProvider);
   return _fetchReport(
     ref,
     kind: 'wealth',
     month: month,
     fetch: () => ref.watch(reportsApiProvider).wealth(month: month),
+    offlineBuild: () => builder.wealth(month),
   );
 });
 
@@ -114,11 +154,13 @@ final evaluasiProvider =
     FutureProvider.autoDispose<ReportBundle>((ref) async {
   final month = ref.watch(selectedReportMonthProvider);
   final range = ref.watch(evaluasiRangeProvider);
+  final builder = ref.watch(localReportsBuilderProvider);
   return _fetchReport(
     ref,
     kind: 'evaluasi_$range',
     month: month,
     fetch: () =>
         ref.watch(reportsApiProvider).evaluasi(month: month, range: range),
+    offlineBuild: () => builder.evaluasi(month: month, range: range),
   );
 });

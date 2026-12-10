@@ -9,14 +9,22 @@ import 'tables/transactions_table.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [Transactions, Categories, SpendingItems])
+@DriftDatabase(tables: [
+  Transactions,
+  Categories,
+  SpendingItems,
+  PlanLines,
+  MonthlyPlans,
+  Assets,
+  AssetMonthEntries,
+])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -26,6 +34,12 @@ class AppDatabase extends _$AppDatabase {
           // migrations here when the schema evolves.
           if (from < 3) {
             await m.createAll();
+          }
+          if (from < 4) {
+            await m.createTable(planLines);
+            await m.createTable(monthlyPlans);
+            await m.createTable(assets);
+            await m.createTable(assetMonthEntries);
           }
         },
       );
@@ -167,6 +181,152 @@ class AppDatabase extends _$AppDatabase {
         b.insertAll(categories, cats);
         b.insertAll(spendingItems, items);
       });
+    });
+  }
+
+  Future<void> upsertCategoryRow(CategoriesCompanion row) {
+    return into(categories).insertOnConflictUpdate(row);
+  }
+
+  Future<void> softDeleteCategory(String id) {
+    return (update(categories)..where((t) => t.id.equals(id))).write(
+      const CategoriesCompanion(active: Value(false)),
+    );
+  }
+
+  Future<void> upsertSpendingItemRow(SpendingItemsCompanion row) {
+    return into(spendingItems).insertOnConflictUpdate(row);
+  }
+
+  Future<void> softDeleteSpendingItem(String id) {
+    return (update(spendingItems)..where((t) => t.id.equals(id))).write(
+      const SpendingItemsCompanion(active: Value(false)),
+    );
+  }
+
+  Future<Transaction?> getTransactionById(String id) {
+    return (select(transactions)..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+  }
+
+  Future<void> deleteTransactionById(String id) {
+    return (delete(transactions)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<List<Transaction>> getAllTransactions() {
+    return (select(transactions)
+          ..orderBy([
+            (t) => OrderingTerm(
+                  expression: t.spentAt,
+                  mode: OrderingMode.desc,
+                ),
+          ]))
+        .get();
+  }
+
+  Future<List<Category>> getActiveCategories() {
+    return (select(categories)
+          ..where((t) => t.active.equals(true))
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.sort),
+            (t) => OrderingTerm.asc(t.name),
+          ]))
+        .get();
+  }
+
+  Future<List<SpendingItem>> getActiveSpendingItems() {
+    return (select(spendingItems)
+          ..where((t) => t.active.equals(true))
+          ..orderBy([(t) => OrderingTerm.asc(t.sort)]))
+        .get();
+  }
+
+  // —— Plan (offline) ——
+
+  Future<MonthlyPlan?> getMonthlyPlan(String month) {
+    return (select(monthlyPlans)..where((t) => t.month.equals(month)))
+        .getSingleOrNull();
+  }
+
+  Future<void> upsertMonthlyPlan(MonthlyPlansCompanion row) {
+    return into(monthlyPlans).insertOnConflictUpdate(row);
+  }
+
+  Future<List<PlanLine>> getPlanLines(String month) {
+    return (select(planLines)
+          ..where((t) => t.month.equals(month))
+          ..orderBy([(t) => OrderingTerm.asc(t.sort)]))
+        .get();
+  }
+
+  Future<void> upsertPlanLine(PlanLinesCompanion row) {
+    return into(planLines).insertOnConflictUpdate(row);
+  }
+
+  Future<void> deletePlanLine(String id) {
+    return (delete(planLines)..where((t) => t.id.equals(id))).go();
+  }
+
+  // —— Assets (offline) ——
+
+  Stream<List<Asset>> watchActiveAssets() {
+    return (select(assets)
+          ..where((t) => t.active.equals(true))
+          ..orderBy([(t) => OrderingTerm.asc(t.sort)]))
+        .watch();
+  }
+
+  Future<List<Asset>> getActiveAssets() {
+    return (select(assets)
+          ..where((t) => t.active.equals(true))
+          ..orderBy([(t) => OrderingTerm.asc(t.sort)]))
+        .get();
+  }
+
+  Future<void> upsertAsset(AssetsCompanion row) {
+    return into(assets).insertOnConflictUpdate(row);
+  }
+
+  Future<void> softDeleteAsset(String id) {
+    return (update(assets)..where((t) => t.id.equals(id))).write(
+      const AssetsCompanion(active: Value(false)),
+    );
+  }
+
+  Future<AssetMonthEntry?> getAssetMonthEntry({
+    required String assetId,
+    required String month,
+  }) {
+    return (select(assetMonthEntries)
+          ..where(
+            (t) => t.assetId.equals(assetId) & t.month.equals(month),
+          ))
+        .getSingleOrNull();
+  }
+
+  Future<List<AssetMonthEntry>> getAssetMonthEntries(String month) {
+    return (select(assetMonthEntries)..where((t) => t.month.equals(month)))
+        .get();
+  }
+
+  Future<void> upsertAssetMonthEntry(AssetMonthEntriesCompanion row) {
+    return into(assetMonthEntries).insertOnConflictUpdate(row);
+  }
+
+  Future<void> deleteAssetMonthEntry(String id) {
+    return (delete(assetMonthEntries)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// Kosongkan semua data bisnis lokal (untuk login offline pertama).
+  Future<void> clearAllBusinessData() async {
+    await transaction(() async {
+      await delete(transactions).go();
+      await delete(categories).go();
+      await delete(spendingItems).go();
+      await delete(planLines).go();
+      await delete(monthlyPlans).go();
+      await delete(assetMonthEntries).go();
+      await delete(assets).go();
     });
   }
 }

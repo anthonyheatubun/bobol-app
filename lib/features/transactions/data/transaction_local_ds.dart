@@ -16,22 +16,35 @@ class TransactionLocalDs {
 
   Stream<int> watchPendingCount() => _db.watchPendingCount();
 
+  Future<SpendingTransaction?> getById(String id) async {
+    final row = await _db.getTransactionById(id);
+    return row == null ? null : _mapRow(row);
+  }
+
   Future<void> insert(SpendingTransaction tx) {
-    return _db.upsertTransaction(
-      TransactionsCompanion(
-        id: Value(tx.id),
-        amount: Value(tx.amount),
-        spendingItemId: Value(tx.spendingItemId),
-        spendingItemName: Value(tx.spendingItemName),
-        categoryId: Value(tx.categoryId),
-        categoryName: Value(tx.categoryName),
-        spentAt: Value(tx.spentAt),
-        note: Value(tx.note),
-        syncStatus: Value(tx.syncStatus),
-        createdAt: Value(tx.createdAt),
-        updatedAt: Value(tx.updatedAt),
-        serverId: Value(tx.serverId),
-      ),
+    return _db.upsertTransaction(_toCompanion(tx));
+  }
+
+  Future<void> update(SpendingTransaction tx) {
+    return _db.upsertTransaction(_toCompanion(tx));
+  }
+
+  Future<void> delete(String id) => _db.deleteTransactionById(id);
+
+  TransactionsCompanion _toCompanion(SpendingTransaction tx) {
+    return TransactionsCompanion(
+      id: Value(tx.id),
+      amount: Value(tx.amount),
+      spendingItemId: Value(tx.spendingItemId),
+      spendingItemName: Value(tx.spendingItemName),
+      categoryId: Value(tx.categoryId),
+      categoryName: Value(tx.categoryName),
+      spentAt: Value(tx.spentAt),
+      note: Value(tx.note),
+      syncStatus: Value(tx.syncStatus),
+      createdAt: Value(tx.createdAt),
+      updatedAt: Value(tx.updatedAt),
+      serverId: Value(tx.serverId),
     );
   }
 

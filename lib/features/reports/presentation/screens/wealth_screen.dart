@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../../core/providers/core_providers.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/ui_kit.dart';
 import '../providers/reports_providers.dart';
 import '../widgets/month_selector.dart';
+import '../widgets/offline_finance_dialogs.dart';
 
 class WealthScreen extends ConsumerWidget {
   const WealthScreen({super.key});
@@ -25,13 +27,45 @@ class WealthScreen extends ConsumerWidget {
     await ref.read(wealthProvider.future);
   }
 
+  Future<void> _offlineMenu(BuildContext context, WidgetRef ref) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(PhosphorIconsRegular.vault),
+              title: const Text('Tambah aset'),
+              onTap: () => Navigator.pop(ctx, 'add'),
+            ),
+            const Gap(8),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || choice != 'add') return;
+    await showOfflineAssetDialog(context, ref);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(wealthProvider);
+    final offline = ref.watch(isOfflineSessionProvider);
+    final month = ref.watch(selectedReportMonthProvider);
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
 
     return Scaffold(
+      floatingActionButton: offline
+          ? FloatingActionButton.extended(
+              heroTag: 'fab-wealth-offline',
+              onPressed: () => _offlineMenu(context, ref),
+              icon: const Icon(PhosphorIconsRegular.plus),
+              label: const Text('Tambah aset'),
+            )
+          : null,
       appBar: AppBar(
         title: const Text('Data kekayaan'),
         actions: [
@@ -77,9 +111,19 @@ class WealthScreen extends ConsumerWidget {
 
               return ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
                 children: [
                   if (bundle.fromCache) const OfflineCacheBanner(),
+                  if (offline)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'Mode offline — ketuk aset untuk isi nilai bulan ini.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   const MonthSelector(),
                   const Gap(14),
                   StatHighlightCard(
@@ -135,70 +179,135 @@ class WealthScreen extends ConsumerWidget {
                   const SectionHeader(title: 'Aset'),
                   const Gap(8),
                   if (assets.isEmpty)
-                    const SectionEmptyHint(
-                      message: 'Belum ada data aset untuk bulan ini.',
+                    SectionEmptyHint(
+                      message: offline
+                          ? 'Belum ada aset. Tambah lewat tombol +.'
+                          : 'Belum ada data aset untuk bulan ini.',
                     )
                   else
                     ...assets.map((raw) {
                       final a = raw as Map<String, dynamic>;
                       final color =
                           _statusColor(context, a['status']?.toString());
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: SurfaceCard(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            children: [
-                              IconBadge(
-                                icon: PhosphorIconsRegular.vault,
-                                size: 40,
-                                color: color,
-                              ),
-                              const Gap(12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${a['name']}',
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: scheme.onSurface,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${a['typeLabel']} · buka ${idrFormat.format((a['opening'] as num?) ?? 0)}'
-                                      ' · +${idrFormat.format((a['penambah'] as num?) ?? 0)}',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                      final card = SurfaceCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            IconBadge(
+                              icon: PhosphorIconsRegular.vault,
+                              size: 40,
+                              color: color,
+                            ),
+                            const Gap(12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    idrFormat.format((a['actual'] as num?) ?? 0),
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w800,
+                                    '${a['name']}',
+                                    style: theme.textTheme.titleSmall
+                                        ?.copyWith(
+                                      fontWeight: FontWeight.w700,
                                       color: scheme.onSurface,
                                     ),
                                   ),
                                   Text(
-                                    '${a['statusLabel']}',
-                                    style: TextStyle(color: color, fontSize: 12),
+                                    '${a['typeLabel']} · buka ${idrFormat.format((a['opening'] as num?) ?? 0)}'
+                                    ' · +${idrFormat.format((a['penambah'] as num?) ?? 0)}',
+                                    style: theme.textTheme.bodySmall
+                                        ?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  idrFormat.format((a['actual'] as num?) ?? 0),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: scheme.onSurface,
+                                  ),
+                                ),
+                                Text(
+                                  '${a['statusLabel']}',
+                                  style: TextStyle(color: color, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                      if (!offline) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: card,
+                        );
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () async {
+                            final choice = await showModalBottomSheet<String>(
+                              context: context,
+                              showDragHandle: true,
+                              builder: (ctx) => SafeArea(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ListTile(
+                                      leading: const Icon(
+                                        PhosphorIconsRegular.currencyCircleDollar,
+                                      ),
+                                      title: const Text('Isi nilai bulan ini'),
+                                      onTap: () => Navigator.pop(ctx, 'month'),
+                                    ),
+                                    ListTile(
+                                      leading: const Icon(
+                                        PhosphorIconsRegular.pencilSimple,
+                                      ),
+                                      title: const Text('Edit aset'),
+                                      onTap: () => Navigator.pop(ctx, 'edit'),
+                                    ),
+                                    const Gap(8),
+                                  ],
+                                ),
+                              ),
+                            );
+                            if (!context.mounted || choice == null) return;
+                            if (choice == 'edit') {
+                              await showOfflineAssetDialog(
+                                context,
+                                ref,
+                                assetId: '${a['id']}',
+                                initialName: '${a['name']}',
+                                initialTypeKey:
+                                    '${a['typeKey'] ?? 'BANK'}',
+                              );
+                              return;
+                            }
+                            await showOfflineAssetMonthDialog(
+                              context,
+                              ref,
+                              month: month,
+                              assetId: '${a['id']}',
+                              assetName: '${a['name']}',
+                              entryId: a['entryId']?.toString(),
+                              opening:
+                                  (a['opening'] as num?)?.toInt() ?? 0,
+                              penambah:
+                                  (a['penambah'] as num?)?.toInt() ?? 0,
+                              actual: (a['actual'] as num?)?.toInt() ?? 0,
+                            );
+                          },
+                          child: card,
                         ),
                       );
                     }),

@@ -14,12 +14,17 @@ import '../../../../core/utils/idr_input_formatter.dart';
 import '../../../../core/utils/user_facing_error.dart';
 import '../../../../core/widgets/spending_item_picker.dart';
 import '../../../../core/widgets/ui_kit.dart';
+import '../../../dashboard/presentation/providers/dashboard_provider.dart';
+import '../../../reports/presentation/providers/reports_providers.dart';
+import '../../domain/transaction.dart';
 import '../providers/transactions_providers.dart';
 
 final _idr = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ');
 
 class AddTransactionScreen extends ConsumerStatefulWidget {
-  const AddTransactionScreen({super.key});
+  const AddTransactionScreen({super.key, this.existing});
+
+  final SpendingTransaction? existing;
 
   @override
   ConsumerState<AddTransactionScreen> createState() =>
@@ -34,12 +39,39 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   DateTime _spentAt = DateTime.now();
   bool _saving = false;
   bool _pullingMasters = false;
+  bool _hydrated = false;
+
+  bool get _isEdit => widget.existing != null;
 
   @override
   void dispose() {
     _amountCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final tx = widget.existing;
+    if (tx != null) {
+      _amountCtrl.text = IdrInputFormatter.formatDigits(tx.amount);
+      _noteCtrl.text = tx.note ?? '';
+      _spentAt = tx.spentAt;
+    }
+  }
+
+  void _ensureItemSelected(List<SpendingItem> items) {
+    if (_hydrated || widget.existing == null) return;
+    final tx = widget.existing!;
+    final match = items.where((i) => i.id == tx.spendingItemId).firstOrNull;
+    _hydrated = true;
+    if (match != null && _selectedItem?.id != match.id) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() => _selectedItem = match);
+      });
+    }
   }
 
   Future<void> _pickDate() async {
@@ -86,7 +118,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final item = _selectedItem;
-    if (item == null) {
+    final existing = widget.existing;
+    if (item == null && existing == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Pilih item pengeluaran')),
       );
@@ -100,19 +133,29 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         throw StateError('Jumlah tidak valid');
       }
       final categories = ref.read(categoriesProvider).asData?.value ?? const [];
-      final categoryName = categories
-          .where((c) => c.id == item.categoryId)
-          .map((c) => c.name)
-          .firstOrNull;
+      final spendingItemId = item?.id ?? existing!.spendingItemId;
+      final spendingItemName = item?.name ?? existing!.spendingItemName;
+      final categoryId = item?.categoryId ?? existing!.categoryId;
+      final categoryName = item == null
+          ? existing!.categoryName
+          : categories
+              .where((c) => c.id == item.categoryId)
+              .map((c) => c.name)
+              .firstOrNull;
       await ref.read(addTransactionProvider).submit(
             amount: amount,
-            spendingItemId: item.id,
-            spendingItemName: item.name,
-            categoryId: item.categoryId,
+            spendingItemId: spendingItemId,
+            spendingItemName: spendingItemName,
+            categoryId: categoryId,
             categoryName: categoryName,
             spentAt: _spentAt,
             note: _noteCtrl.text,
+            editId: existing?.id,
           );
+      ref.invalidate(dashboardRemoteProvider);
+      ref.invalidate(historyProvider);
+      ref.invalidate(planProvider);
+      ref.invalidate(evaluasiProvider);
       if (mounted) context.pop();
     } catch (e) {
       if (!mounted) return;
@@ -124,10 +167,50 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
   }
 
+  Future<void> _delete() async {
+    final id = widget.existing?.id;
+    if (id == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus transaksi?'),
+        content: const Text('Tindakan ini tidak bisa dibatalkan.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(addTransactionProvider).delete(id);
+      ref.invalidate(dashboardRemoteProvider);
+      ref.invalidate(historyProvider);
+      ref.invalidate(planProvider);
+      ref.invalidate(evaluasiProvider);
+      if (mounted) context.pop();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyErrorMessage(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final itemsAsync = ref.watch(spendingItemsProvider);
     final categories = ref.watch(categoriesProvider).asData?.value ?? const [];
+    final offline = ref.watch(isOfflineSessionProvider);
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
     final selectedCat = _selectedItem == null
@@ -135,7 +218,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         : categories.where((c) => c.id == _selectedItem!.categoryId).firstOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tambah transaksi')),
+      appBar: AppBar(
+        title: Text(_isEdit ? 'Edit transaksi' : 'Tambah transaksi'),
+        actions: [
+          if (_isEdit)
+            IconButton(
+              tooltip: 'Hapus',
+              onPressed: _saving ? null : _delete,
+              icon: Icon(PhosphorIconsRegular.trash, color: scheme.error),
+            ),
+        ],
+      ),
       body: AppScaffoldBackground(
         child: Form(
           key: _formKey,
@@ -152,7 +245,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         const Gap(12),
                         Expanded(
                           child: Text(
-                            'Simpan offline dulu',
+                            offline ? 'Simpan di perangkat' : 'Simpan offline dulu',
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
@@ -162,7 +255,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                     ),
                     const Gap(6),
                     Text(
-                      'Transaksi masuk antrian sync saat server online.',
+                      offline
+                          ? 'Mode offline — tidak ada sync ke server.'
+                          : 'Transaksi masuk antrian sync saat server online.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -179,7 +274,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   onRetry: () => ref.invalidate(spendingItemsProvider),
                 ),
                 data: (items) {
-                  if (items.isEmpty) {
+                  _ensureItemSelected(items);
+                  if (items.isEmpty && !_isEdit) {
                     return SurfaceCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,7 +288,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                           ),
                           const Gap(6),
                           Text(
-                            'Tarik master dari server, atau buka halaman Master.',
+                            offline
+                                ? 'Tambah kategori & item di halaman Master dulu.'
+                                : 'Tarik master dari server, atau buka halaman Master.',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -202,26 +300,27 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              FilledButton.tonalIcon(
-                                onPressed:
-                                    _pullingMasters ? null : _pullMasters,
-                                icon: _pullingMasters
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
+                              if (!offline)
+                                FilledButton.tonalIcon(
+                                  onPressed:
+                                      _pullingMasters ? null : _pullMasters,
+                                  icon: _pullingMasters
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          PhosphorIconsRegular.downloadSimple,
                                         ),
-                                      )
-                                    : const Icon(
-                                        PhosphorIconsRegular.downloadSimple,
-                                      ),
-                                label: Text(
-                                  _pullingMasters
-                                      ? 'Menarik…'
-                                      : 'Tarik master',
+                                  label: Text(
+                                    _pullingMasters
+                                        ? 'Menarik…'
+                                        : 'Tarik master',
+                                  ),
                                 ),
-                              ),
                               OutlinedButton.icon(
                                 onPressed: () => context.push('/masters'),
                                 icon: const Icon(
@@ -429,7 +528,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(PhosphorIconsRegular.floppyDisk),
-                label: Text(_saving ? 'Menyimpan…' : 'Simpan offline'),
+                label: Text(
+                  _saving
+                      ? 'Menyimpan…'
+                      : (offline ? 'Simpan' : 'Simpan offline'),
+                ),
               ),
             ],
           ),

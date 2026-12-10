@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/database/app_database.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/utils/budget_variance.dart';
 import '../../data/dashboard_api.dart';
 
 final dashboardApiProvider = Provider<DashboardApi>((ref) {
@@ -150,8 +152,88 @@ Future<void> _writeCachedDashboard(Ref ref, Map<String, dynamic> raw) async {
       );
 }
 
+DashboardViewData _buildLocalDashboard(
+  List<Transaction> rows, {
+  int monthlyCap = 0,
+}) {
+  final now = DateTime.now();
+  final monthStart = DateTime(now.year, now.month, 1);
+  final nextMonth = DateTime(now.year, now.month + 1, 1);
+  final monthLabel =
+      '${now.year}-${now.month.toString().padLeft(2, '0')}';
+
+  final monthRows = rows
+      .where(
+        (t) =>
+            !t.spentAt.isBefore(monthStart) && t.spentAt.isBefore(nextMonth),
+      )
+      .toList();
+  final spent = monthRows.fold<double>(0, (s, t) => s + t.amount);
+  final cap = monthlyCap.toDouble();
+  final remaining = cap > 0 ? (cap - spent) : 0.0;
+  final variance = BudgetVariance(planned: cap, realized: spent);
+
+  final last7 = <DashboardDayTotal>[];
+  for (var i = 6; i >= 0; i--) {
+    final day = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: i));
+    final next = day.add(const Duration(days: 1));
+    final total = rows
+        .where((t) => !t.spentAt.isBefore(day) && t.spentAt.isBefore(next))
+        .fold<double>(0, (s, t) => s + t.amount);
+    last7.add(DashboardDayTotal(date: day, total: total));
+  }
+
+  final byCat = <String, double>{};
+  for (final t in monthRows) {
+    final label =
+        t.categoryName.trim().isEmpty ? 'Lainnya' : t.categoryName.trim();
+    byCat[label] = (byCat[label] ?? 0) + t.amount;
+  }
+  final breakdown = byCat.entries.map((e) {
+    final pct = spent <= 0 ? 0.0 : (e.value / spent) * 100;
+    return (label: e.key, total: e.value, percent: pct);
+  }).toList()
+    ..sort((a, b) => b.total.compareTo(a.total));
+
+  final recentSorted = [...monthRows]
+    ..sort((a, b) => b.spentAt.compareTo(a.spentAt));
+  final recent = recentSorted.take(8).map((t) {
+    return (
+      name: t.spendingItemName.trim().isEmpty ? '-' : t.spendingItemName,
+      category: t.categoryName,
+      amount: t.amount.toDouble(),
+      spentAt: t.spentAt.toIso8601String(),
+    );
+  }).toList();
+
+  return DashboardViewData(
+    month: monthLabel,
+    spent: spent,
+    remaining: remaining,
+    monthlyCap: cap,
+    percent: variance.percentOfPlan,
+    statusLabel: variance.statusLabel,
+    paceLabel: 'Lokal',
+    paceMessage: cap > 0
+        ? 'Plafon dari total budget item master'
+        : 'Isi budget item di Master untuk plafon',
+    last7Days: last7,
+    breakdown: breakdown,
+    recent: recent,
+  );
+}
+
 final dashboardRemoteProvider =
     FutureProvider.autoDispose<DashboardViewData>((ref) async {
+  final offline = ref.watch(isOfflineSessionProvider);
+  if (offline) {
+    final db = ref.watch(databaseProvider);
+    final rows = await db.getAllTransactions();
+    final items = await db.getActiveSpendingItems();
+    final cap = items.fold<int>(0, (s, i) => s + i.budgetAmount);
+    return _buildLocalDashboard(rows, monthlyCap: cap);
+  }
   try {
     final raw = await ref.watch(dashboardApiProvider).fetch();
     await _writeCachedDashboard(ref, raw);

@@ -6,11 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../features/masters/data/masters_remote_ds.dart';
+import '../../features/masters/data/masters_repository.dart';
 import '../../features/transactions/data/transaction_local_ds.dart';
 import '../../features/transactions/data/transaction_remote_ds.dart';
 import '../../features/transactions/data/transaction_repository_impl.dart';
 import '../../features/transactions/domain/transaction_repository.dart';
 import '../auth/auth_service.dart';
+import '../auth/local_auth_service.dart';
+import '../auth/session_type.dart';
 import '../database/app_database.dart';
 import '../network/connectivity_gate.dart';
 import '../network/dio_client.dart';
@@ -19,6 +22,7 @@ import '../sync/sync_service.dart';
 import '../sync/sync_status.dart';
 import '../update/app_update_service.dart';
 
+export '../auth/session_type.dart';
 export '../settings/settings_keys.dart';
 
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
@@ -111,6 +115,53 @@ class AuthUsernameController extends StateNotifier<String> {
   }
 }
 
+/// Sesi aktif: offline (lokal) / hybrid (server) / null (belum login).
+final sessionTypeProvider =
+    StateNotifierProvider<SessionTypeController, SessionType?>((ref) {
+  return SessionTypeController(ref.watch(sharedPreferencesProvider));
+});
+
+class SessionTypeController extends StateNotifier<SessionType?> {
+  SessionTypeController(this._prefs) : super(_read(_prefs));
+
+  final SharedPreferences _prefs;
+
+  static SessionType? _read(SharedPreferences prefs) {
+    final type = SessionType.tryParse(prefs.getString(SettingsKeys.sessionType));
+    if (type == SessionType.offline) {
+      final active = prefs.getBool(SettingsKeys.localSessionActive) ?? false;
+      return active ? SessionType.offline : null;
+    }
+    return type;
+  }
+
+  Future<void> setSession(SessionType type) async {
+    state = type;
+    await _prefs.setString(SettingsKeys.sessionType, type.storageValue);
+    if (type.isOffline) {
+      await _prefs.setBool(SettingsKeys.localSessionActive, true);
+    }
+  }
+
+  Future<void> clear() async {
+    state = null;
+    await _prefs.remove(SettingsKeys.sessionType);
+    await _prefs.setBool(SettingsKeys.localSessionActive, false);
+  }
+}
+
+final localAuthServiceProvider = Provider<LocalAuthService>((ref) {
+  return LocalAuthService(ref.watch(sharedPreferencesProvider));
+});
+
+final isOfflineSessionProvider = Provider<bool>((ref) {
+  return ref.watch(sessionTypeProvider)?.isOffline ?? false;
+});
+
+final isHybridSessionProvider = Provider<bool>((ref) {
+  return ref.watch(sessionTypeProvider)?.isHybrid ?? false;
+});
+
 final mockServerOnlineProvider =
     StateNotifierProvider<MockServerOnlineController, bool>((ref) {
   return MockServerOnlineController(ref.watch(sharedPreferencesProvider));
@@ -187,6 +238,7 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     prefs: ref.watch(sharedPreferencesProvider),
     deviceId: ref.watch(deviceIdProvider),
     forceMockOnline: () => ref.read(mockServerOnlineProvider),
+    isOfflineSession: () => ref.read(sessionTypeProvider)?.isOffline ?? false,
   );
 });
 
@@ -194,6 +246,7 @@ final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
   return TransactionRepositoryImpl(
     local: ref.watch(transactionLocalDsProvider),
     syncService: ref.watch(syncServiceProvider),
+    isOfflineSession: () => ref.read(sessionTypeProvider)?.isOffline ?? false,
   );
 });
 
@@ -218,6 +271,14 @@ final mastersRemoteDsProvider = Provider<MastersRemoteDs>((ref) {
   return MastersRemoteDs(dio, ref.watch(databaseProvider), remote);
 });
 
+final mastersRepositoryProvider = Provider<MastersRepository>((ref) {
+  return MastersRepository(
+    db: ref.watch(databaseProvider),
+    remote: ref.watch(mastersRemoteDsProvider),
+    isOfflineSession: () => ref.read(sessionTypeProvider)?.isOffline ?? false,
+  );
+});
+
 final mastersLastPulledProvider = StateProvider<DateTime?>((ref) {
   final raw =
       ref.watch(sharedPreferencesProvider).getString(SettingsKeys.mastersLastPulled);
@@ -226,6 +287,15 @@ final mastersLastPulledProvider = StateProvider<DateTime?>((ref) {
 });
 
 final syncUiStatusProvider = FutureProvider<SyncUiStatus>((ref) async {
+  final session = ref.watch(sessionTypeProvider);
+  if (session?.isOffline ?? false) {
+    return const SyncUiStatus(
+      isNetworkUp: true,
+      isServerReachable: false,
+      pendingCount: 0,
+      offlineMode: true,
+    );
+  }
   final pending = await ref.watch(pendingCountProvider.future);
   ref.watch(mockServerOnlineProvider);
   ref.watch(baseUrlProvider);
@@ -233,6 +303,26 @@ final syncUiStatusProvider = FutureProvider<SyncUiStatus>((ref) async {
 });
 
 final authLoggedInProvider = FutureProvider<bool>((ref) async {
+  final session = ref.watch(sessionTypeProvider);
+  if (session == null) {
+    // Migrasi build lama: cookie server masih valid → anggap hybrid.
+    try {
+      ref.watch(baseUrlProvider);
+      ref.watch(authSessionTickProvider);
+      await ref.watch(dioProvider.future);
+      final ok = await ref.read(authServiceProvider).isLoggedIn();
+      if (ok) {
+        Future.microtask(() {
+          ref.read(sessionTypeProvider.notifier).setSession(SessionType.hybrid);
+        });
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+  if (session.isOffline) {
+    return ref.read(localAuthServiceProvider).hasLocalSession;
+  }
   ref.watch(baseUrlProvider);
   ref.watch(authSessionTickProvider);
   await ref.watch(dioProvider.future);

@@ -5,9 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../../core/auth/auth_service.dart';
+import '../../../../core/auth/local_auth_service.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/utils/user_facing_error.dart';
 import '../../../../core/widgets/ui_kit.dart';
+
+enum _LoginKind { offline, server }
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -17,10 +20,11 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  static const _defaultUsername = 'anthony';
+  static const _serverDefaultUsername = 'anthony';
 
   late final TextEditingController _userCtrl;
   late final TextEditingController _passCtrl;
+  _LoginKind _kind = _LoginKind.offline;
   bool _loading = false;
   bool _obscure = true;
   String? _error;
@@ -28,11 +32,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    final savedUser = ref.read(authUsernameProvider).trim();
-    _userCtrl = TextEditingController(
-      text: savedUser.isEmpty ? _defaultUsername : savedUser,
-    );
-    _passCtrl = TextEditingController(text: AuthService.dynamicPassword());
+    final localUser = ref.read(localAuthServiceProvider).username;
+    _userCtrl = TextEditingController(text: localUser);
+    _passCtrl = TextEditingController();
   }
 
   @override
@@ -42,16 +44,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  void _refreshPassword() {
+  void _switchKind(_LoginKind kind) {
+    if (_kind == kind) return;
+    setState(() {
+      _kind = kind;
+      _error = null;
+      _obscure = true;
+      if (kind == _LoginKind.offline) {
+        _userCtrl.text = ref.read(localAuthServiceProvider).username;
+        _passCtrl.clear();
+      } else {
+        final saved = ref.read(authUsernameProvider).trim();
+        _userCtrl.text = saved.isEmpty ? _serverDefaultUsername : saved;
+        _passCtrl.text = AuthService.dynamicPassword();
+      }
+    });
+  }
+
+  void _refreshServerPassword() {
     _passCtrl.text = AuthService.dynamicPassword();
   }
 
   Future<void> _login() async {
-    // Password dinamis berubah tiap menit — selalu segarkan saat submit.
-    _refreshPassword();
     final username = _userCtrl.text.trim();
     if (username.isEmpty) {
       setState(() => _error = 'Username wajib diisi');
+      return;
+    }
+    if (_passCtrl.text.isEmpty) {
+      setState(() => _error = 'Password wajib diisi');
       return;
     }
 
@@ -59,13 +80,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _loading = true;
       _error = null;
     });
+
     try {
+      if (_kind == _LoginKind.offline) {
+        await ref.read(localAuthServiceProvider).login(
+              username: username,
+              password: _passCtrl.text,
+            );
+        final prefs = ref.read(sharedPreferencesProvider);
+        final workspaceReady =
+            prefs.getBool(SettingsKeys.offlineWorkspaceInitialized) ?? false;
+        if (!workspaceReady) {
+          // Login offline pertama: mulai dari data kosong (user isi sendiri).
+          await ref.read(databaseProvider).clearAllBusinessData();
+          await prefs.remove(SettingsKeys.dashboardCache);
+          await prefs.remove(SettingsKeys.mastersLastPulled);
+          await prefs.remove(SettingsKeys.expensesUpdatedSince);
+          await prefs.remove(SettingsKeys.lastSyncAt);
+          final keys = prefs.getKeys()
+              .where((k) => k.startsWith('report_cache_'))
+              .toList();
+          for (final k in keys) {
+            await prefs.remove(k);
+          }
+          await prefs.setBool(
+            SettingsKeys.offlineWorkspaceInitialized,
+            true,
+          );
+        }
+        await ref
+            .read(sessionTypeProvider.notifier)
+            .setSession(SessionType.offline);
+        ref.invalidate(authLoggedInProvider);
+        ref.invalidate(syncUiStatusProvider);
+        ref.invalidate(categoriesProvider);
+        ref.invalidate(spendingItemsProvider);
+        ref.invalidate(mastersLastPulledProvider);
+        if (mounted) context.go('/');
+        return;
+      }
+
+      // Server / hybrid (owner).
+      _refreshServerPassword();
       await ref.read(dioProvider.future);
       await ref.read(authUsernameProvider.notifier).setUsername(username);
       await ref.read(authServiceProvider).login(
             username: username,
             password: _passCtrl.text,
           );
+      await ref
+          .read(sessionTypeProvider.notifier)
+          .setSession(SessionType.hybrid);
+      await ref.read(localAuthServiceProvider).logout();
       await ref.read(syncServiceProvider).trySync();
       final pulledAt = DateTime.now();
       await ref
@@ -89,6 +155,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final offline = _kind == _LoginKind.offline;
 
     return Scaffold(
       body: AppScaffoldBackground(
@@ -128,43 +195,73 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const Gap(14),
               Text(
-                'Catat pengeluaran offline, sync saat online.',
+                offline
+                    ? 'Catat pengeluaran penuh offline di perangkat ini.'
+                    : 'Login server untuk sync hybrid ke spending-monitor.',
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: scheme.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
-              const Gap(32),
+              const Gap(22),
+              SegmentedButton<_LoginKind>(
+                segments: const [
+                  ButtonSegment(
+                    value: _LoginKind.offline,
+                    icon: Icon(PhosphorIconsRegular.house),
+                    label: Text('Offline'),
+                  ),
+                  ButtonSegment(
+                    value: _LoginKind.server,
+                    icon: Icon(PhosphorIconsRegular.cloud),
+                    label: Text('Server'),
+                  ),
+                ],
+                selected: {_kind},
+                onSelectionChanged: _loading
+                    ? null
+                    : (s) => _switchKind(s.first),
+              ),
+              const Gap(18),
               SurfaceCard(
                 child: Column(
                   children: [
                     TextField(
                       controller: _userCtrl,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
+                      enabled: !_loading,
+                      decoration: InputDecoration(
                         labelText: 'Username',
-                        prefixIcon: Icon(PhosphorIconsRegular.user),
+                        hintText: offline
+                            ? LocalAuthService.defaultUsername
+                            : _serverDefaultUsername,
+                        prefixIcon: const Icon(PhosphorIconsRegular.user),
                       ),
                     ),
                     const Gap(14),
                     TextField(
                       controller: _passCtrl,
                       obscureText: _obscure,
+                      enabled: !_loading,
                       onSubmitted: (_) => _loading ? null : _login(),
                       decoration: InputDecoration(
                         labelText: 'Password',
-                        helperText: 'Dinamis: 911 + HHmm + * (Jakarta)',
+                        helperText: offline
+                            ? 'Default: admin / admin (bisa diganti di Pengaturan)'
+                            : 'Dinamis: 911 + HHmm + * (Jakarta)',
                         prefixIcon: const Icon(PhosphorIconsRegular.lock),
                         suffixIcon: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            IconButton(
-                              tooltip: 'Perbarui password',
-                              onPressed: _loading ? null : _refreshPassword,
-                              icon: const Icon(
-                                PhosphorIconsRegular.arrowsClockwise,
+                            if (!offline)
+                              IconButton(
+                                tooltip: 'Perbarui password',
+                                onPressed:
+                                    _loading ? null : _refreshServerPassword,
+                                icon: const Icon(
+                                  PhosphorIconsRegular.arrowsClockwise,
+                                ),
                               ),
-                            ),
                             IconButton(
                               tooltip: _obscure ? 'Tampilkan' : 'Sembunyikan',
                               onPressed: () =>
@@ -213,8 +310,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(PhosphorIconsRegular.signIn),
-                        label: Text(_loading ? 'Masuk…' : 'Masuk'),
+                            : Icon(
+                                offline
+                                    ? PhosphorIconsRegular.house
+                                    : PhosphorIconsRegular.signIn,
+                              ),
+                        label: Text(
+                          _loading
+                              ? 'Masuk…'
+                              : (offline ? 'Masuk offline' : 'Masuk server'),
+                        ),
                       ),
                     ),
                   ],

@@ -37,4 +37,8 @@ class IdrInputFormatter extends TextInputFormatter {
     if (digits.isEmpty) return null;
     return int.tryParse(digits);
   }
+
+  static String formatDigits(int value, {String locale = 'id_ID'}) {
+    return NumberFormat('#,###', locale).format(value);
+  }
 }

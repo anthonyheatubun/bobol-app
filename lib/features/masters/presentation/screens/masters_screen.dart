@@ -9,8 +9,11 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/pull_to_sync.dart';
+import '../../../../core/utils/idr_input_formatter.dart';
 import '../../../../core/utils/user_facing_error.dart';
 import '../../../../core/widgets/ui_kit.dart';
+import '../../../dashboard/presentation/providers/dashboard_provider.dart';
+import '../../../reports/presentation/providers/reports_providers.dart';
 
 const _categoryGroups = <String, String>{
   'WAJIB': 'Wajib',
@@ -33,7 +36,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
   Future<void> _pull() async {
     setState(() => _busy = true);
     try {
-      await ref.read(mastersRemoteDsProvider).pullFromServer();
+      await ref.read(mastersRepositoryProvider).pullFromServer();
       ref.read(mastersLastPulledProvider.notifier).state = DateTime.now();
       ref.invalidate(categoriesProvider);
       ref.invalidate(spendingItemsProvider);
@@ -111,7 +114,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
 
     setState(() => _busy = true);
     try {
-      await ref.read(mastersRemoteDsProvider).createCategory(
+      await ref.read(mastersRepositoryProvider).createCategory(
             name: nameCtrl.text,
             group: group,
           );
@@ -134,36 +137,49 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
       return;
     }
     final nameCtrl = TextEditingController();
+    final budgetCtrl = TextEditingController();
     var categoryId = cats.first.id;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Tambah spending item'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Nama item'),
-                autofocus: true,
-              ),
-              const Gap(12),
-              DropdownButtonFormField<String>(
-                // ignore: deprecated_member_use
-                value: categoryId,
-                decoration: const InputDecoration(labelText: 'Kategori'),
-                items: cats
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c.id,
-                        child: Text(c.name),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setLocal(() => categoryId = v ?? categoryId),
-              ),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Nama item'),
+                  autofocus: true,
+                ),
+                const Gap(12),
+                DropdownButtonFormField<String>(
+                  // ignore: deprecated_member_use
+                  value: categoryId,
+                  decoration: const InputDecoration(labelText: 'Kategori'),
+                  items: cats
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c.id,
+                          child: Text(c.name),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setLocal(() => categoryId = v ?? categoryId),
+                ),
+                const Gap(12),
+                TextField(
+                  controller: budgetCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [IdrInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Budget / bulan (opsional)',
+                    prefixText: 'Rp ',
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -182,13 +198,16 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
 
     setState(() => _busy = true);
     try {
-      await ref.read(mastersRemoteDsProvider).createSpendingItem(
+      await ref.read(mastersRepositoryProvider).createSpendingItem(
             name: nameCtrl.text,
             categoryId: categoryId,
+            budgetAmount: IdrInputFormatter.parseDigits(budgetCtrl.text) ?? 0,
           );
       ref.read(mastersLastPulledProvider.notifier).state = DateTime.now();
       ref.invalidate(categoriesProvider);
       ref.invalidate(spendingItemsProvider);
+      ref.invalidate(planProvider);
+      ref.invalidate(dashboardRemoteProvider);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_err(e))));
@@ -199,37 +218,54 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
 
   Future<void> _editItem(SpendingItem item, List<Category> cats) async {
     final nameCtrl = TextEditingController(text: item.name);
+    final budgetCtrl = TextEditingController(
+      text: item.budgetAmount > 0
+          ? IdrInputFormatter.formatDigits(item.budgetAmount)
+          : '',
+    );
     var categoryId = item.categoryId;
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Edit spending item'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Nama item'),
-              ),
-              const Gap(12),
-              DropdownButtonFormField<String>(
-                // ignore: deprecated_member_use
-                value: cats.any((c) => c.id == categoryId)
-                    ? categoryId
-                    : cats.first.id,
-                decoration: const InputDecoration(labelText: 'Kategori'),
-                items: cats
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c.id,
-                        child: Text(c.name),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setLocal(() => categoryId = v ?? categoryId),
-              ),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Nama item'),
+                ),
+                const Gap(12),
+                DropdownButtonFormField<String>(
+                  // ignore: deprecated_member_use
+                  value: cats.any((c) => c.id == categoryId)
+                      ? categoryId
+                      : cats.first.id,
+                  decoration: const InputDecoration(labelText: 'Kategori'),
+                  items: cats
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c.id,
+                          child: Text(c.name),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setLocal(() => categoryId = v ?? categoryId),
+                ),
+                const Gap(12),
+                TextField(
+                  controller: budgetCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [IdrInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Budget / bulan',
+                    prefixText: 'Rp ',
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -255,7 +291,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
     if (action == null || action == 'cancel') return;
     setState(() => _busy = true);
     try {
-      final api = ref.read(mastersRemoteDsProvider);
+      final api = ref.read(mastersRepositoryProvider);
       if (action == 'delete') {
         await api.deleteSpendingItem(item.id);
       } else {
@@ -263,11 +299,15 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
           id: item.id,
           name: nameCtrl.text,
           categoryId: categoryId,
+          budgetAmount: IdrInputFormatter.parseDigits(budgetCtrl.text) ?? 0,
         );
       }
       ref.read(mastersLastPulledProvider.notifier).state = DateTime.now();
       ref.invalidate(categoriesProvider);
       ref.invalidate(spendingItemsProvider);
+      ref.invalidate(planProvider);
+      ref.invalidate(dashboardRemoteProvider);
+      ref.invalidate(evaluasiProvider);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_err(e))));
@@ -332,7 +372,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
     if (action == null || action == 'cancel') return;
     setState(() => _busy = true);
     try {
-      final api = ref.read(mastersRemoteDsProvider);
+      final api = ref.read(mastersRepositoryProvider);
       if (action == 'delete') {
         await api.deleteCategory(cat.id);
       } else {
@@ -358,6 +398,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
     final catsAsync = ref.watch(categoriesProvider);
     final itemsAsync = ref.watch(spendingItemsProvider);
     final lastPulled = ref.watch(mastersLastPulledProvider);
+    final offline = ref.watch(isOfflineSessionProvider);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -433,17 +474,19 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Tarik dari server',
-                      onPressed: _busy ? null : _pull,
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(PhosphorIconsRegular.arrowsClockwise),
-                    ),
+                    if (!offline)
+                      IconButton(
+                        tooltip: 'Tarik dari server',
+                        onPressed: _busy ? null : _pull,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(PhosphorIconsRegular.arrowsClockwise),
+                      ),
                     IconButton(
                       tooltip: 'Pengaturan',
                       onPressed: () => context.push('/settings'),
@@ -455,6 +498,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: () async {
+                    if (offline) return;
                     await pullToSync(ref);
                     ref.read(mastersLastPulledProvider.notifier).state =
                         DateTime.now();
@@ -531,9 +575,11 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                         ),
                                         const Gap(2),
                                         Text(
-                                          lastPulled == null
-                                              ? 'Belum pernah pull di sesi ini'
-                                              : 'Terakhir pull: ${DateFormat.Hm().format(lastPulled)}',
+                                          offline
+                                              ? 'Mode offline — CRUD lokal'
+                                              : (lastPulled == null
+                                                  ? 'Belum pernah pull di sesi ini'
+                                                  : 'Terakhir pull: ${DateFormat.Hm().format(lastPulled)}'),
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodySmall
@@ -567,13 +613,24 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                           ),
                                     ),
                                     const Gap(10),
-                                    FilledButton.tonalIcon(
-                                      onPressed: _busy ? null : _pull,
-                                      icon: const Icon(
-                                        PhosphorIconsRegular.downloadSimple,
+                                    if (offline)
+                                      Text(
+                                        'Tambah kategori lewat tombol +',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                      )
+                                    else
+                                      FilledButton.tonalIcon(
+                                        onPressed: _busy ? null : _pull,
+                                        icon: const Icon(
+                                          PhosphorIconsRegular.downloadSimple,
+                                        ),
+                                        label: const Text('Tarik dari server'),
                                       ),
-                                      label: const Text('Tarik dari server'),
-                                    ),
                                   ],
                                 ),
                               ),

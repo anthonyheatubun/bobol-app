@@ -1,6 +1,6 @@
 {
-  "version_name": "1.0.5",
-  "build_number": 6,
+  "version_name": "1.0.6",
+  "build_number": 7,
   "apk_asset": "bobol-app.apk",
-  "changelog": "- Polish UI: transisi halaman, skeleton loading, sync sheet\n- Picker spending item & baris transaksi lebih rapi\n- Chart plan vs realisasi per kategori"
+  "changelog": "- Mode offline penuh: login admin/admin, CRUD transaksi/master/plan/aset\n- Login offline pertama mulai dari data bersih\n- Hybrid (login server) tetap untuk sync pemilik\n- Laporan history/plan/wealth/evaluasi dari data lokal"
 }

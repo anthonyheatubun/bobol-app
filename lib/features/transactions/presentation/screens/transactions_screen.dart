@@ -101,8 +101,9 @@ class TransactionsScreen extends ConsumerWidget {
                             AppEmptyState(
                               icon: PhosphorIconsRegular.receipt,
                               title: 'Belum ada transaksi',
-                              subtitle:
-                                  'Tarik ke bawah untuk sync, atau tambah offline.',
+                              subtitle: ref.watch(isOfflineSessionProvider)
+                                  ? 'Tambah transaksi di perangkat ini.'
+                                  : 'Tarik ke bawah untuk sync, atau tambah offline.',
                               action: FilledButton.tonalIcon(
                                 onPressed: () =>
                                     context.push('/transactions/add'),
@@ -159,13 +160,23 @@ class TransactionsScreen extends ConsumerWidget {
                                     : groupByCatId[tx.categoryId!];
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 10),
-                                  child: TransactionRow(
-                                    title: tx.spendingItemName,
-                                    amount: tx.amount,
-                                    categoryName: tx.categoryName,
-                                    groupKey: groupKey,
-                                    spentAt: null,
-                                    pending: pending,
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: () => context.push(
+                                        '/transactions/add',
+                                        extra: tx,
+                                      ),
+                                      child: TransactionRow(
+                                        title: tx.spendingItemName,
+                                        amount: tx.amount,
+                                        categoryName: tx.categoryName,
+                                        groupKey: groupKey,
+                                        spentAt: null,
+                                        pending: pending,
+                                      ),
+                                    ),
                                   ),
                                 );
                               }),

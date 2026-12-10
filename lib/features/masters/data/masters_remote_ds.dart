@@ -56,6 +56,7 @@ class MastersRemoteDs {
     required String name,
     required String categoryId,
     int sort = 0,
+    int budgetAmount = 0,
   }) async {
     await _dio.post<Map<String, dynamic>>(
       '/api/spending-items',
@@ -63,6 +64,7 @@ class MastersRemoteDs {
         'name': name.trim(),
         'categoryId': categoryId,
         'sort': sort,
+        'budgetAmount': budgetAmount,
       },
     );
     await pullFromServer();
@@ -74,6 +76,7 @@ class MastersRemoteDs {
     required String categoryId,
     int? sort,
     bool? active,
+    int? budgetAmount,
   }) async {
     await _dio.put<Map<String, dynamic>>(
       '/api/spending-items/$id',
@@ -82,6 +85,7 @@ class MastersRemoteDs {
         'categoryId': categoryId,
         if (sort != null) 'sort': sort,
         if (active != null) 'active': active,
+        if (budgetAmount != null) 'budgetAmount': budgetAmount,
       },
     );
     await pullFromServer();

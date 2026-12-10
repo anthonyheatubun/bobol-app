@@ -39,7 +39,9 @@ class ReportsHubScreen extends ConsumerWidget {
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           Text(
-                            'Ketuk badge sync untuk detail',
+                            ref.watch(isOfflineSessionProvider)
+                                ? 'Mode offline · laporan dari data lokal'
+                                : 'Ketuk badge sync untuk detail',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium

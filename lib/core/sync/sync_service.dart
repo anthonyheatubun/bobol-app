@@ -15,12 +15,14 @@ class SyncService {
     required SharedPreferences prefs,
     required String deviceId,
     required bool Function() forceMockOnline,
+    required bool Function() isOfflineSession,
   })  : _db = db,
         _remote = remote,
         _gate = connectivityGate,
         _prefs = prefs,
         _deviceId = deviceId,
-        _forceMockOnline = forceMockOnline {
+        _forceMockOnline = forceMockOnline,
+        _isOfflineSession = isOfflineSession {
     final raw = _prefs.getString(SettingsKeys.lastSyncAt);
     if (raw != null) {
       _lastSyncAt = DateTime.tryParse(raw);
@@ -33,6 +35,7 @@ class SyncService {
   final SharedPreferences _prefs;
   final String _deviceId;
   final bool Function() _forceMockOnline;
+  final bool Function() _isOfflineSession;
 
   DateTime? _lastSyncAt;
   String? _lastError;
@@ -42,6 +45,16 @@ class SyncService {
   String? get lastError => _lastError;
 
   Future<SyncUiStatus> currentStatus({required int pendingCount}) async {
+    if (_isOfflineSession()) {
+      return SyncUiStatus(
+        isNetworkUp: true,
+        isServerReachable: false,
+        pendingCount: 0,
+        lastSyncAt: _lastSyncAt,
+        lastError: null,
+        offlineMode: true,
+      );
+    }
     final network = await _gate.hasNetwork();
     final server = await _gate.canSync(forceMockOnline: _forceMockOnline());
     return SyncUiStatus(
@@ -56,6 +69,10 @@ class SyncService {
   /// Push pending/failed local txs + incremental pull from server.
   Future<int> trySync() async {
     if (_running) return 0;
+    if (_isOfflineSession()) {
+      _lastError = null;
+      return 0;
+    }
     _running = true;
     var synced = 0;
 
@@ -118,6 +135,9 @@ class SyncService {
   }
 
   Future<void> pullMasters() async {
+    if (_isOfflineSession()) {
+      throw StateError('Mode offline — sync master dimatikan');
+    }
     final allowed = await _gate.canSync(forceMockOnline: _forceMockOnline());
     if (!allowed) {
       throw StateError('Server tidak reachable');

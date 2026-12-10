@@ -24,6 +24,7 @@ class DashboardScreen extends ConsumerWidget {
   Future<void> _onRefresh(WidgetRef ref) async {
     await pullToSync(ref);
     ref.invalidate(dashboardRemoteProvider);
+    // Offline: cukup rebuild dari DB lokal; hybrid: sync dulu lalu fetch API.
     await ref.read(dashboardRemoteProvider.future);
   }
 
@@ -62,9 +63,11 @@ class DashboardScreen extends ConsumerWidget {
                             ),
                           ),
                           Text(
-                            dash.asData?.value.fromCache == true
-                                ? 'Cache offline'
-                                : 'Ringkasan bulan ini',
+                            ref.watch(isOfflineSessionProvider)
+                                ? 'Mode offline · data lokal'
+                                : (dash.asData?.value.fromCache == true
+                                    ? 'Cache offline'
+                                    : 'Ringkasan bulan ini'),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),

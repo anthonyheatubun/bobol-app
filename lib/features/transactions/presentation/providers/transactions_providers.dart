@@ -24,15 +24,33 @@ class AddTransactionController {
     String? categoryName,
     required DateTime spentAt,
     String? note,
+    String? editId,
   }) {
-    return _ref.read(transactionRepositoryProvider).add(
-          amount: amount,
-          spendingItemId: spendingItemId,
-          spendingItemName: spendingItemName,
-          categoryId: categoryId,
-          categoryName: categoryName,
-          spentAt: spentAt,
-          note: note,
-        );
+    final repo = _ref.read(transactionRepositoryProvider);
+    if (editId != null) {
+      return repo.update(
+        id: editId,
+        amount: amount,
+        spendingItemId: spendingItemId,
+        spendingItemName: spendingItemName,
+        categoryId: categoryId,
+        categoryName: categoryName,
+        spentAt: spentAt,
+        note: note,
+      );
+    }
+    return repo.add(
+      amount: amount,
+      spendingItemId: spendingItemId,
+      spendingItemName: spendingItemName,
+      categoryId: categoryId,
+      categoryName: categoryName,
+      spentAt: spentAt,
+      note: note,
+    );
+  }
+
+  Future<void> delete(String id) {
+    return _ref.read(transactionRepositoryProvider).delete(id);
   }
 }

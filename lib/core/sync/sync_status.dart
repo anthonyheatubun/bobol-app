@@ -5,6 +5,7 @@ class SyncUiStatus {
     required this.pendingCount,
     this.lastSyncAt,
     this.lastError,
+    this.offlineMode = false,
   });
 
   final bool isNetworkUp;
@@ -12,10 +13,12 @@ class SyncUiStatus {
   final int pendingCount;
   final DateTime? lastSyncAt;
   final String? lastError;
+  final bool offlineMode;
 
   bool get hasPending => pendingCount > 0;
 
   String get label {
+    if (offlineMode) return 'Mode offline';
     if (!isNetworkUp) return 'Tanpa jaringan';
     if (!isServerReachable) return 'Server tidak respons';
     if (hasPending) return 'Antri $pendingCount';
@@ -28,6 +31,7 @@ class SyncUiStatus {
     int? pendingCount,
     DateTime? lastSyncAt,
     String? lastError,
+    bool? offlineMode,
     bool clearError = false,
   }) {
     return SyncUiStatus(
@@ -36,6 +40,7 @@ class SyncUiStatus {
       pendingCount: pendingCount ?? this.pendingCount,
       lastSyncAt: lastSyncAt ?? this.lastSyncAt,
       lastError: clearError ? null : (lastError ?? this.lastError),
+      offlineMode: offlineMode ?? this.offlineMode,
     );
   }
 }

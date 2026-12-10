@@ -59,3 +59,51 @@ class SpendingItems extends Table {
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
+
+/// Baris income/saving untuk budget plan lokal (offline).
+class PlanLines extends Table {
+  TextColumn get id => text()();
+  TextColumn get month => text()(); // yyyy-MM
+  /// `income` | `saving`
+  TextColumn get kind => text()();
+  TextColumn get name => text()();
+  IntColumn get planned => integer()();
+  IntColumn get realized => integer().withDefault(const Constant(0))();
+  IntColumn get sort => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class MonthlyPlans extends Table {
+  TextColumn get month => text()(); // yyyy-MM
+  IntColumn get buffer => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {month};
+}
+
+class Assets extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get typeKey => text()();
+  TextColumn get typeLabel => text().withDefault(const Constant(''))();
+  IntColumn get sort => integer().withDefault(const Constant(0))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class AssetMonthEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get assetId => text()();
+  TextColumn get month => text()(); // yyyy-MM
+  IntColumn get opening => integer().withDefault(const Constant(0))();
+  IntColumn get penambah => integer().withDefault(const Constant(0))();
+  IntColumn get actual => integer().withDefault(const Constant(0))();
+  IntColumn get untungRugi => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
