@@ -11,6 +11,7 @@ part 'app_database.g.dart';
 
 @DriftDatabase(tables: [
   Transactions,
+  SpendingGroups,
   Categories,
   SpendingItems,
   PlanLines,
@@ -24,7 +25,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,6 +41,9 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(monthlyPlans);
             await m.createTable(assets);
             await m.createTable(assetMonthEntries);
+          }
+          if (from < 5) {
+            await m.createTable(spendingGroups);
           }
         },
       );
@@ -317,10 +321,47 @@ class AppDatabase extends _$AppDatabase {
     return (delete(assetMonthEntries)..where((t) => t.id.equals(id))).go();
   }
 
+  Stream<List<SpendingGroup>> watchActiveSpendingGroups() {
+    return (select(spendingGroups)
+          ..where((t) => t.active.equals(true))
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.sort),
+            (t) => OrderingTerm.asc(t.label),
+          ]))
+        .watch();
+  }
+
+  Future<List<SpendingGroup>> getActiveSpendingGroups() {
+    return (select(spendingGroups)
+          ..where((t) => t.active.equals(true))
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.sort),
+            (t) => OrderingTerm.asc(t.label),
+          ]))
+        .get();
+  }
+
+  Future<SpendingGroup?> getSpendingGroupByKey(String key) {
+    return (select(spendingGroups)
+          ..where((t) => t.key.equals(key) & t.active.equals(true)))
+        .getSingleOrNull();
+  }
+
+  Future<void> upsertSpendingGroup(SpendingGroupsCompanion row) {
+    return into(spendingGroups).insertOnConflictUpdate(row);
+  }
+
+  Future<void> softDeleteSpendingGroup(String id) {
+    return (update(spendingGroups)..where((t) => t.id.equals(id))).write(
+      const SpendingGroupsCompanion(active: Value(false)),
+    );
+  }
+
   /// Kosongkan semua data bisnis lokal (untuk login offline pertama).
   Future<void> clearAllBusinessData() async {
     await transaction(() async {
       await delete(transactions).go();
+      await delete(spendingGroups).go();
       await delete(categories).go();
       await delete(spendingItems).go();
       await delete(planLines).go();

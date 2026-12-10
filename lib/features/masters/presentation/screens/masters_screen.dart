@@ -14,14 +14,7 @@ import '../../../../core/utils/user_facing_error.dart';
 import '../../../../core/widgets/ui_kit.dart';
 import '../../../dashboard/presentation/providers/dashboard_provider.dart';
 import '../../../reports/presentation/providers/reports_providers.dart';
-
-const _categoryGroups = <String, String>{
-  'WAJIB': 'Wajib',
-  'SELF_CARE': 'Self Care',
-  'HIBURAN': 'Hiburan',
-  'WISHLIST': 'Wishlist',
-  'LAINNYA': 'Lainnya',
-};
+import '../../data/masters_repository.dart';
 
 class MastersScreen extends ConsumerStatefulWidget {
   const MastersScreen({super.key});
@@ -64,9 +57,138 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
     return friendlyErrorMessage(e);
   }
 
-  Future<void> _addCategory() async {
+  Map<String, String> _groupOptions({
+    required bool offline,
+    required List<SpendingGroup> custom,
+    String? ensureKey,
+    String? ensureLabel,
+  }) {
+    final map = offline
+        ? <String, String>{for (final g in custom) g.key: g.label}
+        : Map<String, String>.from(defaultCategoryGroupLabels);
+    if (ensureKey != null &&
+        ensureKey.isNotEmpty &&
+        !map.containsKey(ensureKey)) {
+      map[ensureKey] = (ensureLabel != null && ensureLabel.isNotEmpty)
+          ? ensureLabel
+          : ensureKey;
+    }
+    return map;
+  }
+
+  Future<void> _addGroup() async {
     final nameCtrl = TextEditingController();
-    var group = 'WAJIB';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tambah group spending'),
+        content: TextField(
+          controller: nameCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Nama group',
+            hintText: 'Contoh: Kebutuhan rutin',
+          ),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || nameCtrl.text.trim().isEmpty) return;
+
+    setState(() => _busy = true);
+    try {
+      await ref.read(mastersRepositoryProvider).createSpendingGroup(
+            label: nameCtrl.text,
+          );
+      ref.invalidate(spendingGroupsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Group ditambahkan')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_err(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editGroup(SpendingGroup group) async {
+    final nameCtrl = TextEditingController(text: group.label);
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit group spending'),
+        content: TextField(
+          controller: nameCtrl,
+          decoration: const InputDecoration(labelText: 'Nama group'),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'delete'),
+            child: Text(
+              'Hapus',
+              style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'save'),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (action == null || action == 'cancel') return;
+
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(mastersRepositoryProvider);
+      if (action == 'delete') {
+        await repo.deleteSpendingGroup(group.id);
+      } else {
+        await repo.updateSpendingGroup(id: group.id, label: nameCtrl.text);
+      }
+      ref.invalidate(spendingGroupsProvider);
+      ref.invalidate(categoriesProvider);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_err(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _addCategory() async {
+    final offline = ref.read(isOfflineSessionProvider);
+    final custom =
+        ref.read(spendingGroupsProvider).asData?.value ?? const <SpendingGroup>[];
+    final groups = _groupOptions(offline: offline, custom: custom);
+    if (groups.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Buat group spending dulu, baru tambah kategori'),
+        ),
+      );
+      await _addGroup();
+      return;
+    }
+
+    final nameCtrl = TextEditingController();
+    var group = groups.keys.first;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -85,7 +207,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                 // ignore: deprecated_member_use
                 value: group,
                 decoration: const InputDecoration(labelText: 'Group'),
-                items: _categoryGroups.entries
+                items: groups.entries
                     .map(
                       (e) => DropdownMenuItem(
                         value: e.key,
@@ -117,6 +239,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
       await ref.read(mastersRepositoryProvider).createCategory(
             name: nameCtrl.text,
             group: group,
+            groupLabel: groups[group],
           );
       ref.read(mastersLastPulledProvider.notifier).state = DateTime.now();
       ref.invalidate(categoriesProvider);
@@ -317,8 +440,19 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
   }
 
   Future<void> _editCategory(Category cat) async {
+    final offline = ref.read(isOfflineSessionProvider);
+    final custom =
+        ref.read(spendingGroupsProvider).asData?.value ?? const <SpendingGroup>[];
+    final groups = _groupOptions(
+      offline: offline,
+      custom: custom,
+      ensureKey: cat.groupKey,
+      ensureLabel: cat.groupLabel,
+    );
     final nameCtrl = TextEditingController(text: cat.name);
-    var group = cat.groupKey;
+    var group = groups.containsKey(cat.groupKey)
+        ? cat.groupKey
+        : groups.keys.first;
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -334,9 +468,9 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
               const Gap(12),
               DropdownButtonFormField<String>(
                 // ignore: deprecated_member_use
-                value: _categoryGroups.containsKey(group) ? group : 'LAINNYA',
+                value: group,
                 decoration: const InputDecoration(labelText: 'Group'),
-                items: _categoryGroups.entries
+                items: groups.entries
                     .map(
                       (e) => DropdownMenuItem(
                         value: e.key,
@@ -380,6 +514,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
           id: cat.id,
           name: nameCtrl.text,
           group: group,
+          groupLabel: groups[group],
         );
       }
       ref.read(mastersLastPulledProvider.notifier).state = DateTime.now();
@@ -397,9 +532,12 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
   Widget build(BuildContext context) {
     final catsAsync = ref.watch(categoriesProvider);
     final itemsAsync = ref.watch(spendingItemsProvider);
+    final groupsAsync = ref.watch(spendingGroupsProvider);
     final lastPulled = ref.watch(mastersLastPulledProvider);
     final offline = ref.watch(isOfflineSessionProvider);
     final scheme = Theme.of(context).colorScheme;
+    final customGroups =
+        groupsAsync.asData?.value ?? const <SpendingGroup>[];
 
     return Scaffold(
       floatingActionButton: catsAsync.maybeWhen(
@@ -415,6 +553,19 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (offline)
+                            ListTile(
+                              leading: IconBadge(
+                                icon: PhosphorIconsRegular.stack,
+                                size: 40,
+                                color: scheme.secondary,
+                              ),
+                              title: const Text('Tambah group spending'),
+                              subtitle: const Text(
+                                'Buat group sendiri (beda tiap orang)',
+                              ),
+                              onTap: () => Navigator.pop(ctx, 'group'),
+                            ),
                           ListTile(
                             leading: IconBadge(
                               icon: PhosphorIconsRegular.folderPlus,
@@ -437,6 +588,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                       ),
                     ),
                   );
+                  if (choice == 'group') await _addGroup();
                   if (choice == 'cat') await _addCategory();
                   if (choice == 'item') await _addItem(cats);
                 },
@@ -565,7 +717,9 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          '${cats.length} kategori · ${items.length} item',
+                                          offline
+                                              ? '${customGroups.length} group · ${cats.length} kategori · ${items.length} item'
+                                              : '${cats.length} kategori · ${items.length} item',
                                           style: Theme.of(context)
                                               .textTheme
                                               .titleSmall
@@ -576,7 +730,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                         const Gap(2),
                                         Text(
                                           offline
-                                              ? 'Mode offline — CRUD lokal'
+                                              ? 'Mode offline — group/kategori/item lokal'
                                               : (lastPulled == null
                                                   ? 'Belum pernah pull di sesi ini'
                                                   : 'Terakhir pull: ${DateFormat.Hm().format(lastPulled)}'),
@@ -593,6 +747,50 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                 ],
                               ),
                             ),
+                            if (offline) ...[
+                              const Gap(16),
+                              const SectionHeader(
+                                title: 'Group spending',
+                                subtitle: 'Buat group sesuai kebutuhan Anda',
+                              ),
+                              const Gap(8),
+                              if (customGroups.isEmpty)
+                                const SectionEmptyHint(
+                                  message:
+                                      'Belum ada group. Tambah lewat tombol +.',
+                                )
+                              else
+                                ...customGroups.map(
+                                  (g) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: SurfaceCard(
+                                      child: ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: IconBadge(
+                                          icon: PhosphorIconsRegular.stack,
+                                          size: 40,
+                                          color: scheme.secondary,
+                                        ),
+                                        title: Text(
+                                          g.label,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        trailing: IconButton(
+                                          tooltip: 'Edit group',
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _editGroup(g),
+                                          icon: const Icon(
+                                            PhosphorIconsRegular.pencilSimple,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                             if (cats.isEmpty) ...[
                               const Gap(40),
                               Center(
@@ -604,7 +802,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                     ),
                                     const Gap(16),
                                     Text(
-                                      'Master lokal masih kosong',
+                                      'Belum ada kategori',
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleMedium
@@ -615,7 +813,10 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                     const Gap(10),
                                     if (offline)
                                       Text(
-                                        'Tambah kategori lewat tombol +',
+                                        customGroups.isEmpty
+                                            ? 'Urutan: buat group → kategori → item'
+                                            : 'Tambah kategori lewat tombol +',
+                                        textAlign: TextAlign.center,
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodyMedium
@@ -638,6 +839,11 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                               ...cats.map((cat) {
                                 final catItems =
                                     byCat[cat.id] ?? const <SpendingItem>[];
+                                final groupTitle = cat.groupLabel.isNotEmpty
+                                    ? cat.groupLabel
+                                    : (defaultCategoryGroupLabels[
+                                            cat.groupKey] ??
+                                        cat.groupKey);
                                 return Padding(
                                   padding: const EdgeInsets.only(top: 10),
                                   child: SurfaceCard(
@@ -658,8 +864,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                         ),
                                       ),
                                       subtitle: Text(
-                                        '${cat.groupLabel.isEmpty ? (_categoryGroups[cat.groupKey] ?? cat.groupKey) : cat.groupLabel}'
-                                        ' · ${catItems.length} item',
+                                        '$groupTitle · ${catItems.length} item',
                                       ),
                                       trailing: IconButton(
                                         tooltip: 'Edit kategori',

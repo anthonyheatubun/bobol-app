@@ -262,6 +262,10 @@ final categoriesProvider = StreamProvider((ref) {
   return ref.watch(databaseProvider).watchCategories();
 });
 
+final spendingGroupsProvider = StreamProvider((ref) {
+  return ref.watch(databaseProvider).watchActiveSpendingGroups();
+});
+
 final mastersRemoteDsProvider = Provider<MastersRemoteDs>((ref) {
   final dio = ref.watch(dioProvider).requireValue;
   final remote = ref.watch(transactionRemoteDsProvider);

@@ -36,6 +36,18 @@ class Transactions extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Group spending custom (terutama mode offline — tiap user beda).
+class SpendingGroups extends Table {
+  TextColumn get id => text()();
+  TextColumn get key => text()();
+  TextColumn get label => text()();
+  IntColumn get sort => integer().withDefault(const Constant(0))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 class Categories extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();

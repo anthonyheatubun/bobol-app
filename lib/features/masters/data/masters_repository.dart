@@ -4,7 +4,8 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import 'masters_remote_ds.dart';
 
-const _categoryGroupLabels = <String, String>{
+/// Default group hybrid/server (API spending-monitor).
+const defaultCategoryGroupLabels = <String, String>{
   'WAJIB': 'Wajib',
   'SELF_CARE': 'Self Care',
   'HIBURAN': 'Hiburan',
@@ -29,6 +30,9 @@ class MastersRepository {
   final bool Function() _isOfflineSession;
   final Uuid _uuid;
 
+  Stream<List<SpendingGroup>> watchSpendingGroups() =>
+      _db.watchActiveSpendingGroups();
+
   Future<void> pullFromServer() {
     if (_isOfflineSession()) {
       throw StateError('Mode offline — tarik master dimatikan');
@@ -36,19 +40,120 @@ class MastersRepository {
     return _remote.pullFromServer();
   }
 
+  static String slugGroupKey(String label) {
+    final base = label
+        .trim()
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    return base.isEmpty ? 'GROUP' : base;
+  }
+
+  Future<String> _resolveGroupLabel(String groupKey) async {
+    final custom = await _db.getSpendingGroupByKey(groupKey);
+    if (custom != null) return custom.label;
+    return defaultCategoryGroupLabels[groupKey] ?? groupKey;
+  }
+
+  Future<SpendingGroup> createSpendingGroup({
+    required String label,
+    int sort = 0,
+  }) async {
+    if (!_isOfflineSession()) {
+      throw StateError('Tambah group hanya di mode offline');
+    }
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) {
+      throw StateError('Nama group wajib diisi');
+    }
+    var key = slugGroupKey(trimmed);
+    final existing = await _db.getSpendingGroupByKey(key);
+    if (existing != null) {
+      key = '${key}_${_uuid.v4().substring(0, 6).toUpperCase()}';
+    }
+    final id = _uuid.v4();
+    await _db.upsertSpendingGroup(
+      SpendingGroupsCompanion.insert(
+        id: id,
+        key: key,
+        label: trimmed,
+        sort: Value(sort),
+      ),
+    );
+    return SpendingGroup(
+      id: id,
+      key: key,
+      label: trimmed,
+      sort: sort,
+      active: true,
+    );
+  }
+
+  Future<void> updateSpendingGroup({
+    required String id,
+    required String label,
+    int? sort,
+  }) async {
+    if (!_isOfflineSession()) {
+      throw StateError('Edit group hanya di mode offline');
+    }
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) {
+      throw StateError('Nama group wajib diisi');
+    }
+    final rows = await _db.getActiveSpendingGroups();
+    final current = rows.where((g) => g.id == id).firstOrNull;
+    if (current == null) {
+      throw StateError('Group tidak ditemukan');
+    }
+    await _db.upsertSpendingGroup(
+      SpendingGroupsCompanion(
+        id: Value(id),
+        key: Value(current.key),
+        label: Value(trimmed),
+        sort: sort == null ? const Value.absent() : Value(sort),
+        active: const Value(true),
+      ),
+    );
+    // Sinkron label pada kategori yang memakai key ini.
+    final cats = await _db.getActiveCategories();
+    for (final cat in cats.where((c) => c.groupKey == current.key)) {
+      await _db.upsertCategoryRow(
+        CategoriesCompanion(
+          id: Value(cat.id),
+          name: Value(cat.name),
+          groupKey: Value(cat.groupKey),
+          groupLabel: Value(trimmed),
+          sort: Value(cat.sort),
+          active: Value(cat.active),
+        ),
+      );
+    }
+  }
+
+  Future<void> deleteSpendingGroup(String id) async {
+    if (!_isOfflineSession()) {
+      throw StateError('Hapus group hanya di mode offline');
+    }
+    await _db.softDeleteSpendingGroup(id);
+  }
+
   Future<void> createCategory({
     required String name,
     required String group,
+    String? groupLabel,
     int sort = 0,
   }) async {
     if (_isOfflineSession()) {
-      final id = _uuid.v4();
+      final label = groupLabel?.trim().isNotEmpty == true
+          ? groupLabel!.trim()
+          : await _resolveGroupLabel(group);
       await _db.upsertCategoryRow(
         CategoriesCompanion.insert(
-          id: id,
+          id: _uuid.v4(),
           name: name.trim(),
           groupKey: group,
-          groupLabel: Value(_categoryGroupLabels[group] ?? group),
+          groupLabel: Value(label),
           sort: Value(sort),
         ),
       );
@@ -61,16 +166,20 @@ class MastersRepository {
     required String id,
     required String name,
     required String group,
+    String? groupLabel,
     int? sort,
     bool? active,
   }) async {
     if (_isOfflineSession()) {
+      final label = groupLabel?.trim().isNotEmpty == true
+          ? groupLabel!.trim()
+          : await _resolveGroupLabel(group);
       await _db.upsertCategoryRow(
         CategoriesCompanion(
           id: Value(id),
           name: Value(name.trim()),
           groupKey: Value(group),
-          groupLabel: Value(_categoryGroupLabels[group] ?? group),
+          groupLabel: Value(label),
           sort: sort == null ? const Value.absent() : Value(sort),
           active: active == null ? const Value.absent() : Value(active),
         ),

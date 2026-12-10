@@ -43,18 +43,26 @@ abstract final class CategoryIcons {
     return 'LAINNYA';
   }
 
-  static String groupLabel(String? raw) {
-    return switch (normalizeGroupKey(raw)) {
+  static String groupLabel(String? raw, {String? fallbackLabel}) {
+    final trimmedFallback = fallbackLabel?.trim();
+    if (trimmedFallback != null && trimmedFallback.isNotEmpty) {
+      return trimmedFallback;
+    }
+    final original = (raw ?? '').trim();
+    final key = original.toUpperCase().replaceAll(' ', '_');
+    return switch (key) {
       'WAJIB' => 'Wajib',
       'SELF_CARE' => 'Self Care',
       'HIBURAN' => 'Hiburan',
       'WISHLIST' => 'Wishlist',
-      _ => 'Lainnya',
+      'LAINNYA' => 'Lainnya',
+      _ => original.isEmpty ? 'Lainnya' : original,
     };
   }
 
   static IconData iconForGroup(String? raw) {
-    return switch (normalizeGroupKey(raw)) {
+    final key = (raw ?? '').trim().toUpperCase().replaceAll(' ', '_');
+    return switch (key) {
       'WAJIB' => PhosphorIconsRegular.house,
       'SELF_CARE' => PhosphorIconsRegular.heart,
       'HIBURAN' => PhosphorIconsRegular.gameController,

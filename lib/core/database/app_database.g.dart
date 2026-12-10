@@ -724,6 +724,353 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   }
 }
 
+class $SpendingGroupsTable extends SpendingGroups
+    with TableInfo<$SpendingGroupsTable, SpendingGroup> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SpendingGroupsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+    'label',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sortMeta = const VerificationMeta('sort');
+  @override
+  late final GeneratedColumn<int> sort = GeneratedColumn<int>(
+    'sort',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _activeMeta = const VerificationMeta('active');
+  @override
+  late final GeneratedColumn<bool> active = GeneratedColumn<bool>(
+    'active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, key, label, sort, active];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'spending_groups';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SpendingGroup> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+        _labelMeta,
+        label.isAcceptableOrUnknown(data['label']!, _labelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    if (data.containsKey('sort')) {
+      context.handle(
+        _sortMeta,
+        sort.isAcceptableOrUnknown(data['sort']!, _sortMeta),
+      );
+    }
+    if (data.containsKey('active')) {
+      context.handle(
+        _activeMeta,
+        active.isAcceptableOrUnknown(data['active']!, _activeMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SpendingGroup map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SpendingGroup(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      label: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label'],
+      )!,
+      sort: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort'],
+      )!,
+      active: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}active'],
+      )!,
+    );
+  }
+
+  @override
+  $SpendingGroupsTable createAlias(String alias) {
+    return $SpendingGroupsTable(attachedDatabase, alias);
+  }
+}
+
+class SpendingGroup extends DataClass implements Insertable<SpendingGroup> {
+  final String id;
+  final String key;
+  final String label;
+  final int sort;
+  final bool active;
+  const SpendingGroup({
+    required this.id,
+    required this.key,
+    required this.label,
+    required this.sort,
+    required this.active,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['key'] = Variable<String>(key);
+    map['label'] = Variable<String>(label);
+    map['sort'] = Variable<int>(sort);
+    map['active'] = Variable<bool>(active);
+    return map;
+  }
+
+  SpendingGroupsCompanion toCompanion(bool nullToAbsent) {
+    return SpendingGroupsCompanion(
+      id: Value(id),
+      key: Value(key),
+      label: Value(label),
+      sort: Value(sort),
+      active: Value(active),
+    );
+  }
+
+  factory SpendingGroup.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SpendingGroup(
+      id: serializer.fromJson<String>(json['id']),
+      key: serializer.fromJson<String>(json['key']),
+      label: serializer.fromJson<String>(json['label']),
+      sort: serializer.fromJson<int>(json['sort']),
+      active: serializer.fromJson<bool>(json['active']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'key': serializer.toJson<String>(key),
+      'label': serializer.toJson<String>(label),
+      'sort': serializer.toJson<int>(sort),
+      'active': serializer.toJson<bool>(active),
+    };
+  }
+
+  SpendingGroup copyWith({
+    String? id,
+    String? key,
+    String? label,
+    int? sort,
+    bool? active,
+  }) => SpendingGroup(
+    id: id ?? this.id,
+    key: key ?? this.key,
+    label: label ?? this.label,
+    sort: sort ?? this.sort,
+    active: active ?? this.active,
+  );
+  SpendingGroup copyWithCompanion(SpendingGroupsCompanion data) {
+    return SpendingGroup(
+      id: data.id.present ? data.id.value : this.id,
+      key: data.key.present ? data.key.value : this.key,
+      label: data.label.present ? data.label.value : this.label,
+      sort: data.sort.present ? data.sort.value : this.sort,
+      active: data.active.present ? data.active.value : this.active,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SpendingGroup(')
+          ..write('id: $id, ')
+          ..write('key: $key, ')
+          ..write('label: $label, ')
+          ..write('sort: $sort, ')
+          ..write('active: $active')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, key, label, sort, active);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SpendingGroup &&
+          other.id == this.id &&
+          other.key == this.key &&
+          other.label == this.label &&
+          other.sort == this.sort &&
+          other.active == this.active);
+}
+
+class SpendingGroupsCompanion extends UpdateCompanion<SpendingGroup> {
+  final Value<String> id;
+  final Value<String> key;
+  final Value<String> label;
+  final Value<int> sort;
+  final Value<bool> active;
+  final Value<int> rowid;
+  const SpendingGroupsCompanion({
+    this.id = const Value.absent(),
+    this.key = const Value.absent(),
+    this.label = const Value.absent(),
+    this.sort = const Value.absent(),
+    this.active = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SpendingGroupsCompanion.insert({
+    required String id,
+    required String key,
+    required String label,
+    this.sort = const Value.absent(),
+    this.active = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       key = Value(key),
+       label = Value(label);
+  static Insertable<SpendingGroup> custom({
+    Expression<String>? id,
+    Expression<String>? key,
+    Expression<String>? label,
+    Expression<int>? sort,
+    Expression<bool>? active,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (key != null) 'key': key,
+      if (label != null) 'label': label,
+      if (sort != null) 'sort': sort,
+      if (active != null) 'active': active,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SpendingGroupsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? key,
+    Value<String>? label,
+    Value<int>? sort,
+    Value<bool>? active,
+    Value<int>? rowid,
+  }) {
+    return SpendingGroupsCompanion(
+      id: id ?? this.id,
+      key: key ?? this.key,
+      label: label ?? this.label,
+      sort: sort ?? this.sort,
+      active: active ?? this.active,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (sort.present) {
+      map['sort'] = Variable<int>(sort.value);
+    }
+    if (active.present) {
+      map['active'] = Variable<bool>(active.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SpendingGroupsCompanion(')
+          ..write('id: $id, ')
+          ..write('key: $key, ')
+          ..write('label: $label, ')
+          ..write('sort: $sort, ')
+          ..write('active: $active, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $CategoriesTable extends Categories
     with TableInfo<$CategoriesTable, Category> {
   @override
@@ -3037,6 +3384,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $TransactionsTable transactions = $TransactionsTable(this);
+  late final $SpendingGroupsTable spendingGroups = $SpendingGroupsTable(this);
   late final $CategoriesTable categories = $CategoriesTable(this);
   late final $SpendingItemsTable spendingItems = $SpendingItemsTable(this);
   late final $PlanLinesTable planLines = $PlanLinesTable(this);
@@ -3050,6 +3398,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     transactions,
+    spendingGroups,
     categories,
     spendingItems,
     planLines,
@@ -3402,6 +3751,208 @@ typedef $$TransactionsTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $TransactionsTable, Transaction>,
       ),
       Transaction,
+      PrefetchHooks Function()
+    >;
+typedef $$SpendingGroupsTableCreateCompanionBuilder =
+    SpendingGroupsCompanion Function({
+      required String id,
+      required String key,
+      required String label,
+      Value<int> sort,
+      Value<bool> active,
+      Value<int> rowid,
+    });
+typedef $$SpendingGroupsTableUpdateCompanionBuilder =
+    SpendingGroupsCompanion Function({
+      Value<String> id,
+      Value<String> key,
+      Value<String> label,
+      Value<int> sort,
+      Value<bool> active,
+      Value<int> rowid,
+    });
+
+class $$SpendingGroupsTableFilterComposer
+    extends Composer<_$AppDatabase, $SpendingGroupsTable> {
+  $$SpendingGroupsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sort => $composableBuilder(
+    column: $table.sort,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get active => $composableBuilder(
+    column: $table.active,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SpendingGroupsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SpendingGroupsTable> {
+  $$SpendingGroupsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sort => $composableBuilder(
+    column: $table.sort,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get active => $composableBuilder(
+    column: $table.active,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SpendingGroupsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SpendingGroupsTable> {
+  $$SpendingGroupsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<int> get sort =>
+      $composableBuilder(column: $table.sort, builder: (column) => column);
+
+  GeneratedColumn<bool> get active =>
+      $composableBuilder(column: $table.active, builder: (column) => column);
+}
+
+class $$SpendingGroupsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SpendingGroupsTable,
+          SpendingGroup,
+          $$SpendingGroupsTableFilterComposer,
+          $$SpendingGroupsTableOrderingComposer,
+          $$SpendingGroupsTableAnnotationComposer,
+          $$SpendingGroupsTableCreateCompanionBuilder,
+          $$SpendingGroupsTableUpdateCompanionBuilder,
+          (
+            SpendingGroup,
+            BaseReferences<_$AppDatabase, $SpendingGroupsTable, SpendingGroup>,
+          ),
+          SpendingGroup,
+          PrefetchHooks Function()
+        > {
+  $$SpendingGroupsTableTableManager(
+    _$AppDatabase db,
+    $SpendingGroupsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SpendingGroupsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SpendingGroupsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SpendingGroupsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> key = const Value.absent(),
+                Value<String> label = const Value.absent(),
+                Value<int> sort = const Value.absent(),
+                Value<bool> active = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SpendingGroupsCompanion(
+                id: id,
+                key: key,
+                label: label,
+                sort: sort,
+                active: active,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String key,
+                required String label,
+                Value<int> sort = const Value.absent(),
+                Value<bool> active = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SpendingGroupsCompanion.insert(
+                id: id,
+                key: key,
+                label: label,
+                sort: sort,
+                active: active,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SpendingGroupsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SpendingGroupsTable,
+      SpendingGroup,
+      $$SpendingGroupsTableFilterComposer,
+      $$SpendingGroupsTableOrderingComposer,
+      $$SpendingGroupsTableAnnotationComposer,
+      $$SpendingGroupsTableCreateCompanionBuilder,
+      $$SpendingGroupsTableUpdateCompanionBuilder,
+      (
+        SpendingGroup,
+        BaseReferences<_$AppDatabase, $SpendingGroupsTable, SpendingGroup>,
+      ),
+      SpendingGroup,
       PrefetchHooks Function()
     >;
 typedef $$CategoriesTableCreateCompanionBuilder =
@@ -4685,6 +5236,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$TransactionsTableTableManager get transactions =>
       $$TransactionsTableTableManager(_db, _db.transactions);
+  $$SpendingGroupsTableTableManager get spendingGroups =>
+      $$SpendingGroupsTableTableManager(_db, _db.spendingGroups);
   $$CategoriesTableTableManager get categories =>
       $$CategoriesTableTableManager(_db, _db.categories);
   $$SpendingItemsTableTableManager get spendingItems =>

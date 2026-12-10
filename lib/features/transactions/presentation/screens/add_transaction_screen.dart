@@ -389,7 +389,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                                       ),
                                       if (selectedCat != null)
                                         Text(
-                                          '${CategoryIcons.groupLabel(selectedCat.groupKey)} · ${selectedCat.name}',
+                                          '${CategoryIcons.groupLabel(selectedCat.groupKey, fallbackLabel: selectedCat.groupLabel)} · ${selectedCat.name}',
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
                                             color: scheme.onSurfaceVariant,

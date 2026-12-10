@@ -1,6 +1,6 @@
 {
-  "version_name": "1.0.7",
-  "build_number": 8,
+  "version_name": "1.0.8",
+  "build_number": 9,
   "apk_asset": "bobol-app.apk",
-  "changelog": "- Login natural: coba server dulu, gagal baru fallback offline\n- Hapus tab Offline/Server dan hint kredensial di halaman login\n- Mode hybrid otomatis jika login server berhasil"
+  "changelog": "- Offline: buat group spending custom sendiri (bukan fixed WAJIB/dll)\n- Master: urutan group → kategori → item\n- Edit/hapus group lokal"
 }
