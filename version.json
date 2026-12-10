@@ -1,6 +1,6 @@
 {
-  "version_name": "1.0.6",
-  "build_number": 7,
+  "version_name": "1.0.7",
+  "build_number": 8,
   "apk_asset": "bobol-app.apk",
-  "changelog": "- Mode offline penuh: login admin/admin, CRUD transaksi/master/plan/aset\n- Login offline pertama mulai dari data bersih\n- Hybrid (login server) tetap untuk sync pemilik\n- Laporan history/plan/wealth/evaluasi dari data lokal"
+  "changelog": "- Login natural: coba server dulu, gagal baru fallback offline\n- Hapus tab Offline/Server dan hint kredensial di halaman login\n- Mode hybrid otomatis jika login server berhasil"
 }
