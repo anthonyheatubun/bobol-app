@@ -2534,6 +2534,367 @@ class MonthlyPlansCompanion extends UpdateCompanion<MonthlyPlan> {
   }
 }
 
+class $PlanSpendLinesTable extends PlanSpendLines
+    with TableInfo<$PlanSpendLinesTable, PlanSpendLine> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlanSpendLinesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _monthMeta = const VerificationMeta('month');
+  @override
+  late final GeneratedColumn<String> month = GeneratedColumn<String>(
+    'month',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _spendingItemIdMeta = const VerificationMeta(
+    'spendingItemId',
+  );
+  @override
+  late final GeneratedColumn<String> spendingItemId = GeneratedColumn<String>(
+    'spending_item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _plannedMeta = const VerificationMeta(
+    'planned',
+  );
+  @override
+  late final GeneratedColumn<int> planned = GeneratedColumn<int>(
+    'planned',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sortMeta = const VerificationMeta('sort');
+  @override
+  late final GeneratedColumn<int> sort = GeneratedColumn<int>(
+    'sort',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    month,
+    spendingItemId,
+    planned,
+    sort,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'plan_spend_lines';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlanSpendLine> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('month')) {
+      context.handle(
+        _monthMeta,
+        month.isAcceptableOrUnknown(data['month']!, _monthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_monthMeta);
+    }
+    if (data.containsKey('spending_item_id')) {
+      context.handle(
+        _spendingItemIdMeta,
+        spendingItemId.isAcceptableOrUnknown(
+          data['spending_item_id']!,
+          _spendingItemIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_spendingItemIdMeta);
+    }
+    if (data.containsKey('planned')) {
+      context.handle(
+        _plannedMeta,
+        planned.isAcceptableOrUnknown(data['planned']!, _plannedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_plannedMeta);
+    }
+    if (data.containsKey('sort')) {
+      context.handle(
+        _sortMeta,
+        sort.isAcceptableOrUnknown(data['sort']!, _sortMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PlanSpendLine map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlanSpendLine(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      month: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}month'],
+      )!,
+      spendingItemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}spending_item_id'],
+      )!,
+      planned: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}planned'],
+      )!,
+      sort: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort'],
+      )!,
+    );
+  }
+
+  @override
+  $PlanSpendLinesTable createAlias(String alias) {
+    return $PlanSpendLinesTable(attachedDatabase, alias);
+  }
+}
+
+class PlanSpendLine extends DataClass implements Insertable<PlanSpendLine> {
+  final String id;
+  final String month;
+  final String spendingItemId;
+  final int planned;
+  final int sort;
+  const PlanSpendLine({
+    required this.id,
+    required this.month,
+    required this.spendingItemId,
+    required this.planned,
+    required this.sort,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['month'] = Variable<String>(month);
+    map['spending_item_id'] = Variable<String>(spendingItemId);
+    map['planned'] = Variable<int>(planned);
+    map['sort'] = Variable<int>(sort);
+    return map;
+  }
+
+  PlanSpendLinesCompanion toCompanion(bool nullToAbsent) {
+    return PlanSpendLinesCompanion(
+      id: Value(id),
+      month: Value(month),
+      spendingItemId: Value(spendingItemId),
+      planned: Value(planned),
+      sort: Value(sort),
+    );
+  }
+
+  factory PlanSpendLine.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlanSpendLine(
+      id: serializer.fromJson<String>(json['id']),
+      month: serializer.fromJson<String>(json['month']),
+      spendingItemId: serializer.fromJson<String>(json['spendingItemId']),
+      planned: serializer.fromJson<int>(json['planned']),
+      sort: serializer.fromJson<int>(json['sort']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'month': serializer.toJson<String>(month),
+      'spendingItemId': serializer.toJson<String>(spendingItemId),
+      'planned': serializer.toJson<int>(planned),
+      'sort': serializer.toJson<int>(sort),
+    };
+  }
+
+  PlanSpendLine copyWith({
+    String? id,
+    String? month,
+    String? spendingItemId,
+    int? planned,
+    int? sort,
+  }) => PlanSpendLine(
+    id: id ?? this.id,
+    month: month ?? this.month,
+    spendingItemId: spendingItemId ?? this.spendingItemId,
+    planned: planned ?? this.planned,
+    sort: sort ?? this.sort,
+  );
+  PlanSpendLine copyWithCompanion(PlanSpendLinesCompanion data) {
+    return PlanSpendLine(
+      id: data.id.present ? data.id.value : this.id,
+      month: data.month.present ? data.month.value : this.month,
+      spendingItemId: data.spendingItemId.present
+          ? data.spendingItemId.value
+          : this.spendingItemId,
+      planned: data.planned.present ? data.planned.value : this.planned,
+      sort: data.sort.present ? data.sort.value : this.sort,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlanSpendLine(')
+          ..write('id: $id, ')
+          ..write('month: $month, ')
+          ..write('spendingItemId: $spendingItemId, ')
+          ..write('planned: $planned, ')
+          ..write('sort: $sort')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, month, spendingItemId, planned, sort);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlanSpendLine &&
+          other.id == this.id &&
+          other.month == this.month &&
+          other.spendingItemId == this.spendingItemId &&
+          other.planned == this.planned &&
+          other.sort == this.sort);
+}
+
+class PlanSpendLinesCompanion extends UpdateCompanion<PlanSpendLine> {
+  final Value<String> id;
+  final Value<String> month;
+  final Value<String> spendingItemId;
+  final Value<int> planned;
+  final Value<int> sort;
+  final Value<int> rowid;
+  const PlanSpendLinesCompanion({
+    this.id = const Value.absent(),
+    this.month = const Value.absent(),
+    this.spendingItemId = const Value.absent(),
+    this.planned = const Value.absent(),
+    this.sort = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlanSpendLinesCompanion.insert({
+    required String id,
+    required String month,
+    required String spendingItemId,
+    required int planned,
+    this.sort = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       month = Value(month),
+       spendingItemId = Value(spendingItemId),
+       planned = Value(planned);
+  static Insertable<PlanSpendLine> custom({
+    Expression<String>? id,
+    Expression<String>? month,
+    Expression<String>? spendingItemId,
+    Expression<int>? planned,
+    Expression<int>? sort,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (month != null) 'month': month,
+      if (spendingItemId != null) 'spending_item_id': spendingItemId,
+      if (planned != null) 'planned': planned,
+      if (sort != null) 'sort': sort,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlanSpendLinesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? month,
+    Value<String>? spendingItemId,
+    Value<int>? planned,
+    Value<int>? sort,
+    Value<int>? rowid,
+  }) {
+    return PlanSpendLinesCompanion(
+      id: id ?? this.id,
+      month: month ?? this.month,
+      spendingItemId: spendingItemId ?? this.spendingItemId,
+      planned: planned ?? this.planned,
+      sort: sort ?? this.sort,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (month.present) {
+      map['month'] = Variable<String>(month.value);
+    }
+    if (spendingItemId.present) {
+      map['spending_item_id'] = Variable<String>(spendingItemId.value);
+    }
+    if (planned.present) {
+      map['planned'] = Variable<int>(planned.value);
+    }
+    if (sort.present) {
+      map['sort'] = Variable<int>(sort.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlanSpendLinesCompanion(')
+          ..write('id: $id, ')
+          ..write('month: $month, ')
+          ..write('spendingItemId: $spendingItemId, ')
+          ..write('planned: $planned, ')
+          ..write('sort: $sort, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $AssetsTable extends Assets with TableInfo<$AssetsTable, Asset> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -3389,6 +3750,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SpendingItemsTable spendingItems = $SpendingItemsTable(this);
   late final $PlanLinesTable planLines = $PlanLinesTable(this);
   late final $MonthlyPlansTable monthlyPlans = $MonthlyPlansTable(this);
+  late final $PlanSpendLinesTable planSpendLines = $PlanSpendLinesTable(this);
   late final $AssetsTable assets = $AssetsTable(this);
   late final $AssetMonthEntriesTable assetMonthEntries =
       $AssetMonthEntriesTable(this);
@@ -3403,6 +3765,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     spendingItems,
     planLines,
     monthlyPlans,
+    planSpendLines,
     assets,
     assetMonthEntries,
   ];
@@ -4768,6 +5131,210 @@ typedef $$MonthlyPlansTableProcessedTableManager =
       MonthlyPlan,
       PrefetchHooks Function()
     >;
+typedef $$PlanSpendLinesTableCreateCompanionBuilder =
+    PlanSpendLinesCompanion Function({
+      required String id,
+      required String month,
+      required String spendingItemId,
+      required int planned,
+      Value<int> sort,
+      Value<int> rowid,
+    });
+typedef $$PlanSpendLinesTableUpdateCompanionBuilder =
+    PlanSpendLinesCompanion Function({
+      Value<String> id,
+      Value<String> month,
+      Value<String> spendingItemId,
+      Value<int> planned,
+      Value<int> sort,
+      Value<int> rowid,
+    });
+
+class $$PlanSpendLinesTableFilterComposer
+    extends Composer<_$AppDatabase, $PlanSpendLinesTable> {
+  $$PlanSpendLinesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get spendingItemId => $composableBuilder(
+    column: $table.spendingItemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get planned => $composableBuilder(
+    column: $table.planned,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sort => $composableBuilder(
+    column: $table.sort,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PlanSpendLinesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PlanSpendLinesTable> {
+  $$PlanSpendLinesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get spendingItemId => $composableBuilder(
+    column: $table.spendingItemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get planned => $composableBuilder(
+    column: $table.planned,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sort => $composableBuilder(
+    column: $table.sort,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PlanSpendLinesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PlanSpendLinesTable> {
+  $$PlanSpendLinesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get month =>
+      $composableBuilder(column: $table.month, builder: (column) => column);
+
+  GeneratedColumn<String> get spendingItemId => $composableBuilder(
+    column: $table.spendingItemId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get planned =>
+      $composableBuilder(column: $table.planned, builder: (column) => column);
+
+  GeneratedColumn<int> get sort =>
+      $composableBuilder(column: $table.sort, builder: (column) => column);
+}
+
+class $$PlanSpendLinesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PlanSpendLinesTable,
+          PlanSpendLine,
+          $$PlanSpendLinesTableFilterComposer,
+          $$PlanSpendLinesTableOrderingComposer,
+          $$PlanSpendLinesTableAnnotationComposer,
+          $$PlanSpendLinesTableCreateCompanionBuilder,
+          $$PlanSpendLinesTableUpdateCompanionBuilder,
+          (
+            PlanSpendLine,
+            BaseReferences<_$AppDatabase, $PlanSpendLinesTable, PlanSpendLine>,
+          ),
+          PlanSpendLine,
+          PrefetchHooks Function()
+        > {
+  $$PlanSpendLinesTableTableManager(
+    _$AppDatabase db,
+    $PlanSpendLinesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlanSpendLinesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlanSpendLinesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlanSpendLinesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> month = const Value.absent(),
+                Value<String> spendingItemId = const Value.absent(),
+                Value<int> planned = const Value.absent(),
+                Value<int> sort = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlanSpendLinesCompanion(
+                id: id,
+                month: month,
+                spendingItemId: spendingItemId,
+                planned: planned,
+                sort: sort,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String month,
+                required String spendingItemId,
+                required int planned,
+                Value<int> sort = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlanSpendLinesCompanion.insert(
+                id: id,
+                month: month,
+                spendingItemId: spendingItemId,
+                planned: planned,
+                sort: sort,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PlanSpendLinesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PlanSpendLinesTable,
+      PlanSpendLine,
+      $$PlanSpendLinesTableFilterComposer,
+      $$PlanSpendLinesTableOrderingComposer,
+      $$PlanSpendLinesTableAnnotationComposer,
+      $$PlanSpendLinesTableCreateCompanionBuilder,
+      $$PlanSpendLinesTableUpdateCompanionBuilder,
+      (
+        PlanSpendLine,
+        BaseReferences<_$AppDatabase, $PlanSpendLinesTable, PlanSpendLine>,
+      ),
+      PlanSpendLine,
+      PrefetchHooks Function()
+    >;
 typedef $$AssetsTableCreateCompanionBuilder =
     AssetsCompanion Function({
       required String id,
@@ -5246,6 +5813,8 @@ class $AppDatabaseManager {
       $$PlanLinesTableTableManager(_db, _db.planLines);
   $$MonthlyPlansTableTableManager get monthlyPlans =>
       $$MonthlyPlansTableTableManager(_db, _db.monthlyPlans);
+  $$PlanSpendLinesTableTableManager get planSpendLines =>
+      $$PlanSpendLinesTableTableManager(_db, _db.planSpendLines);
   $$AssetsTableTableManager get assets =>
       $$AssetsTableTableManager(_db, _db.assets);
   $$AssetMonthEntriesTableTableManager get assetMonthEntries =>

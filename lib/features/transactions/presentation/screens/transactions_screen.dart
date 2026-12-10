@@ -57,7 +57,7 @@ class TransactionsScreen extends ConsumerWidget {
                             ),
                           ),
                           Text(
-                            'Ketuk badge sync untuk detail',
+                            'Transaksi',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -101,9 +101,7 @@ class TransactionsScreen extends ConsumerWidget {
                             AppEmptyState(
                               icon: PhosphorIconsRegular.receipt,
                               title: 'Belum ada transaksi',
-                              subtitle: ref.watch(isOfflineSessionProvider)
-                                  ? 'Tambah transaksi di perangkat ini.'
-                                  : 'Tarik ke bawah untuk sync, atau tambah offline.',
+                              subtitle: null,
                               action: FilledButton.tonalIcon(
                                 onPressed: () =>
                                     context.push('/transactions/add'),

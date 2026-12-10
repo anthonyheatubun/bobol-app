@@ -245,7 +245,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         const Gap(12),
                         Expanded(
                           child: Text(
-                            offline ? 'Simpan di perangkat' : 'Simpan offline dulu',
+                            offline ? 'Transaksi baru' : 'Simpan offline dulu',
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
@@ -253,15 +253,15 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         ),
                       ],
                     ),
-                    const Gap(6),
-                    Text(
-                      offline
-                          ? 'Mode offline — tidak ada sync ke server.'
-                          : 'Transaksi masuk antrian sync saat server online.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    if (!offline) ...[
+                      const Gap(6),
+                      Text(
+                        'Masuk antrian sync saat server online.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

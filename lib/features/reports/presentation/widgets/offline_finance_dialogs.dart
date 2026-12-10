@@ -2,10 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 
+import '../../../../core/database/app_database.dart';
+import '../../../../core/providers/core_providers.dart';
+import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/utils/idr_input_formatter.dart';
 import '../../../../core/utils/user_facing_error.dart';
+import '../../../dashboard/presentation/providers/dashboard_provider.dart';
 import '../../data/offline_finance_repository.dart';
 import '../providers/reports_providers.dart';
+
+void _invalidatePlanAnalytics(WidgetRef ref) {
+  ref.invalidate(planProvider);
+  ref.invalidate(evaluasiProvider);
+  ref.invalidate(dashboardRemoteProvider);
+}
 
 Future<void> showOfflinePlanLineDialog(
   BuildContext context,
@@ -106,8 +116,7 @@ Future<void> showOfflinePlanLineDialog(
         realized: realized,
       );
     }
-    ref.invalidate(planProvider);
-    ref.invalidate(evaluasiProvider);
+    _invalidatePlanAnalytics(ref);
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -160,7 +169,201 @@ Future<void> showOfflineBufferDialog(
           month,
           IdrInputFormatter.parseDigits(ctrl.text) ?? 0,
         );
-    ref.invalidate(planProvider);
+    _invalidatePlanAnalytics(ref);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyErrorMessage(e))),
+      );
+    }
+  }
+}
+
+Future<void> showOfflinePlanSpendDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required String month,
+  String? id,
+  String? spendingItemId,
+  int? initialPlanned,
+}) async {
+  final items =
+      ref.read(spendingItemsProvider).asData?.value ?? const <SpendingItem>[];
+  if (items.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Buat spending item di Master dulu')),
+    );
+    return;
+  }
+  var itemId = spendingItemId ?? items.first.id;
+  if (!items.any((i) => i.id == itemId)) {
+    itemId = items.first.id;
+  }
+  final plannedCtrl = TextEditingController(
+    text: (initialPlanned ?? 0) > 0
+        ? IdrInputFormatter.formatDigits(initialPlanned!)
+        : '',
+  );
+  final action = await showDialog<String>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        title: Text(id == null ? 'Tambah spend plan' : 'Edit spend plan'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                // ignore: deprecated_member_use
+                value: itemId,
+                decoration: const InputDecoration(labelText: 'Item'),
+                items: items
+                    .map(
+                      (i) => DropdownMenuItem(
+                        value: i.id,
+                        child: Text(i.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: id != null
+                    ? null
+                    : (v) => setLocal(() => itemId = v ?? itemId),
+              ),
+              const Gap(12),
+              TextField(
+                controller: plannedCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [IdrInputFormatter()],
+                decoration: const InputDecoration(
+                  labelText: 'Planned',
+                  prefixText: 'Rp ',
+                ),
+                autofocus: true,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (id != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'delete'),
+              child: Text(
+                'Hapus',
+                style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+              ),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'save'),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (action == null || action == 'cancel') return;
+  final repo = ref.read(offlineFinanceRepositoryProvider);
+  try {
+    if (action == 'delete' && id != null) {
+      await repo.deletePlanSpendLine(id);
+    } else {
+      final planned = IdrInputFormatter.parseDigits(plannedCtrl.text) ?? 0;
+      if (planned <= 0) throw StateError('Planned wajib diisi');
+      await repo.ensureMonthlyPlan(month);
+      await repo.upsertPlanSpendLine(
+        id: id,
+        month: month,
+        spendingItemId: itemId,
+        planned: planned,
+      );
+    }
+    _invalidatePlanAnalytics(ref);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyErrorMessage(e))),
+      );
+    }
+  }
+}
+
+Future<void> showOfflineClonePlanDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required String toMonth,
+}) async {
+  final repo = ref.read(offlineFinanceRepositoryProvider);
+  final months = await repo.monthsWithPlans();
+  final sources = months.where((m) => m != toMonth).toList();
+  if (sources.isEmpty) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Belum ada plan bulan lain')),
+      );
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  var fromMonth = sources.first;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        title: const Text('Salin plan'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Salin ke ${AppDates.month(toMonth)}. Plan di bulan tujuan akan diganti.',
+              style: Theme.of(ctx).textTheme.bodyMedium,
+            ),
+            const Gap(14),
+            DropdownButtonFormField<String>(
+              // ignore: deprecated_member_use
+              value: fromMonth,
+              decoration: const InputDecoration(labelText: 'Dari bulan'),
+              items: sources
+                  .map(
+                    (m) => DropdownMenuItem(
+                      value: m,
+                      child: Text(AppDates.month(m)),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) => setLocal(() => fromMonth = v ?? fromMonth),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Salin'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (ok != true) return;
+  try {
+    await repo.clonePlan(fromMonth: fromMonth, toMonth: toMonth);
+    _invalidatePlanAnalytics(ref);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Plan ${AppDates.month(fromMonth)} disalin ke ${AppDates.month(toMonth)}',
+          ),
+        ),
+      );
+    }
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

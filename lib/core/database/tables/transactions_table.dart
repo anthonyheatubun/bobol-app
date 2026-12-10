@@ -95,6 +95,18 @@ class MonthlyPlans extends Table {
   Set<Column<Object>> get primaryKey => {month};
 }
 
+/// Spend planned per item, terikat bulan (bukan master).
+class PlanSpendLines extends Table {
+  TextColumn get id => text()();
+  TextColumn get month => text()(); // yyyy-MM
+  TextColumn get spendingItemId => text()();
+  IntColumn get planned => integer()();
+  IntColumn get sort => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 class Assets extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();

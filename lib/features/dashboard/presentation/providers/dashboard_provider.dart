@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/utils/budget_variance.dart';
+import '../../../reports/presentation/providers/reports_providers.dart';
 import '../../data/dashboard_api.dart';
 
 final dashboardApiProvider = Provider<DashboardApi>((ref) {
@@ -154,13 +155,16 @@ Future<void> _writeCachedDashboard(Ref ref, Map<String, dynamic> raw) async {
 
 DashboardViewData _buildLocalDashboard(
   List<Transaction> rows, {
+  required String monthLabel,
   int monthlyCap = 0,
 }) {
+  final parts = monthLabel.split('-');
+  final year = int.tryParse(parts[0]) ?? DateTime.now().year;
+  final month = int.tryParse(parts.length > 1 ? parts[1] : '') ??
+      DateTime.now().month;
+  final monthStart = DateTime(year, month, 1);
+  final nextMonth = DateTime(year, month + 1, 1);
   final now = DateTime.now();
-  final monthStart = DateTime(now.year, now.month, 1);
-  final nextMonth = DateTime(now.year, now.month + 1, 1);
-  final monthLabel =
-      '${now.year}-${now.month.toString().padLeft(2, '0')}';
 
   final monthRows = rows
       .where(
@@ -214,10 +218,10 @@ DashboardViewData _buildLocalDashboard(
     monthlyCap: cap,
     percent: variance.percentOfPlan,
     statusLabel: variance.statusLabel,
-    paceLabel: 'Lokal',
+    paceLabel: variance.statusLabel,
     paceMessage: cap > 0
-        ? 'Plafon dari total budget item master'
-        : 'Isi budget item di Master untuk plafon',
+        ? 'Plafon dari budget plan bulan ini'
+        : 'Belum ada budget plan untuk bulan ini',
     last7Days: last7,
     breakdown: breakdown,
     recent: recent,
@@ -228,11 +232,16 @@ final dashboardRemoteProvider =
     FutureProvider.autoDispose<DashboardViewData>((ref) async {
   final offline = ref.watch(isOfflineSessionProvider);
   if (offline) {
+    final month = ref.watch(selectedReportMonthProvider);
     final db = ref.watch(databaseProvider);
     final rows = await db.getAllTransactions();
-    final items = await db.getActiveSpendingItems();
-    final cap = items.fold<int>(0, (s, i) => s + i.budgetAmount);
-    return _buildLocalDashboard(rows, monthlyCap: cap);
+    final spendLines = await db.getPlanSpendLines(month);
+    final cap = spendLines.fold<int>(0, (s, e) => s + e.planned);
+    return _buildLocalDashboard(
+      rows,
+      monthLabel: month,
+      monthlyCap: cap,
+    );
   }
   try {
     final raw = await ref.watch(dashboardApiProvider).fetch();

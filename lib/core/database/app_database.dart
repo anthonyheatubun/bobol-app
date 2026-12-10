@@ -16,6 +16,7 @@ part 'app_database.g.dart';
   SpendingItems,
   PlanLines,
   MonthlyPlans,
+  PlanSpendLines,
   Assets,
   AssetMonthEntries,
 ])
@@ -25,7 +26,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -44,6 +45,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 5) {
             await m.createTable(spendingGroups);
+          }
+          if (from < 6) {
+            await m.createTable(planSpendLines);
           }
         },
       );
@@ -271,6 +275,53 @@ class AppDatabase extends _$AppDatabase {
     return (delete(planLines)..where((t) => t.id.equals(id))).go();
   }
 
+  Future<List<PlanSpendLine>> getPlanSpendLines(String month) {
+    return (select(planSpendLines)
+          ..where((t) => t.month.equals(month))
+          ..orderBy([(t) => OrderingTerm.asc(t.sort)]))
+        .get();
+  }
+
+  Future<PlanSpendLine?> getPlanSpendLine({
+    required String month,
+    required String spendingItemId,
+  }) {
+    return (select(planSpendLines)
+          ..where(
+            (t) =>
+                t.month.equals(month) & t.spendingItemId.equals(spendingItemId),
+          ))
+        .getSingleOrNull();
+  }
+
+  Future<void> upsertPlanSpendLine(PlanSpendLinesCompanion row) {
+    return into(planSpendLines).insertOnConflictUpdate(row);
+  }
+
+  Future<void> deletePlanSpendLine(String id) {
+    return (delete(planSpendLines)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<void> deletePlanSpendLinesForMonth(String month) {
+    return (delete(planSpendLines)..where((t) => t.month.equals(month))).go();
+  }
+
+  Future<void> deletePlanLinesForMonth(String month) {
+    return (delete(planLines)..where((t) => t.month.equals(month))).go();
+  }
+
+  Future<List<String>> getMonthsWithPlans() async {
+    final buffers = await select(monthlyPlans).get();
+    final lines = await select(planLines).get();
+    final spends = await select(planSpendLines).get();
+    return {
+      ...buffers.map((e) => e.month),
+      ...lines.map((e) => e.month),
+      ...spends.map((e) => e.month),
+    }.toList()
+      ..sort((a, b) => b.compareTo(a));
+  }
+
   // —— Assets (offline) ——
 
   Stream<List<Asset>> watchActiveAssets() {
@@ -365,6 +416,7 @@ class AppDatabase extends _$AppDatabase {
       await delete(categories).go();
       await delete(spendingItems).go();
       await delete(planLines).go();
+      await delete(planSpendLines).go();
       await delete(monthlyPlans).go();
       await delete(assetMonthEntries).go();
       await delete(assets).go();

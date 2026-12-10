@@ -30,6 +30,11 @@ class PlanScreen extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(PhosphorIconsRegular.shoppingCart),
+              title: const Text('Tambah spend'),
+              onTap: () => Navigator.pop(ctx, 'spend'),
+            ),
+            ListTile(
               leading: const Icon(PhosphorIconsRegular.trendUp),
               title: const Text('Tambah income'),
               onTap: () => Navigator.pop(ctx, 'income'),
@@ -41,8 +46,13 @@ class PlanScreen extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(PhosphorIconsRegular.shieldCheck),
-              title: const Text('Atur buffer'),
+              title: const Text('Buffer'),
               onTap: () => Navigator.pop(ctx, 'buffer'),
+            ),
+            ListTile(
+              leading: const Icon(PhosphorIconsRegular.copy),
+              title: const Text('Salin dari bulan lain'),
+              onTap: () => Navigator.pop(ctx, 'clone'),
             ),
             const Gap(8),
           ],
@@ -61,6 +71,14 @@ class PlanScreen extends ConsumerWidget {
         month: month,
         initialBuffer: buffer,
       );
+      return;
+    }
+    if (choice == 'clone') {
+      await showOfflineClonePlanDialog(context, ref, toMonth: month);
+      return;
+    }
+    if (choice == 'spend') {
+      await showOfflinePlanSpendDialog(context, ref, month: month);
       return;
     }
     await showOfflinePlanLineDialog(
@@ -84,7 +102,7 @@ class PlanScreen extends ConsumerWidget {
               heroTag: 'fab-plan-offline',
               onPressed: () => _offlineActions(context, ref),
               icon: const Icon(PhosphorIconsRegular.plus),
-              label: const Text('Kelola plan'),
+              label: const Text('Plan'),
             )
           : null,
       appBar: AppBar(
@@ -132,14 +150,12 @@ class PlanScreen extends ConsumerWidget {
                   AppEmptyState(
                     icon: PhosphorIconsRegular.notepad,
                     title: 'Belum ada plan',
-                    subtitle: offline
-                        ? 'Isi budget item di Master, atau tambah income/saving.'
-                        : 'Belum ada budget plan untuk bulan ini.',
+                    subtitle: offline ? null : 'Belum ada budget plan untuk bulan ini.',
                     action: offline
                         ? FilledButton.tonalIcon(
                             onPressed: () => _offlineActions(context, ref),
                             icon: const Icon(PhosphorIconsRegular.plus),
-                            label: const Text('Kelola plan offline'),
+                            label: const Text('Buat plan'),
                           )
                         : null,
                   ),
@@ -208,7 +224,6 @@ class PlanScreen extends ConsumerWidget {
                 const Gap(12),
                 SummaryPanel(
                   title: 'Ringkasan $monthLabel',
-                  subtitle: 'Rencana vs realisasi',
                   metrics: [
                     SummaryMetric(
                       label: 'Income',
@@ -246,10 +261,7 @@ class PlanScreen extends ConsumerWidget {
                   ],
                 ),
                 const Gap(18),
-                const SectionHeader(
-                  title: 'Visual kategori',
-                  subtitle: 'Cek mana yang sudah lewat plan',
-                ),
+                const SectionHeader(title: 'Per kategori'),
                 const Gap(10),
                 CategoryPlanChart(
                   points: [
@@ -345,14 +357,11 @@ class PlanScreen extends ConsumerWidget {
                     );
                   }),
                 const Gap(8),
-                const SectionHeader(
-                  title: 'Baris spending',
-                  subtitle: 'Ketuk kategori untuk detail',
-                ),
+                const SectionHeader(title: 'Spend'),
                 const Gap(8),
                 if (categoryKeys.isEmpty)
                   const SectionEmptyHint(
-                    message: 'Belum ada baris spending.',
+                    message: 'Belum ada spend plan.',
                   )
                 else
                   ...categoryKeys.expand((cat) {
@@ -448,6 +457,19 @@ class PlanScreen extends ConsumerWidget {
                                       );
                                       return ListTile(
                                         dense: true,
+                                        onTap: !offline || s['id'] == null
+                                            ? null
+                                            : () => showOfflinePlanSpendDialog(
+                                                  context,
+                                                  ref,
+                                                  month: month,
+                                                  id: '${s['id']}',
+                                                  spendingItemId:
+                                                      '${s['spendingItemId']}',
+                                                  initialPlanned:
+                                                      (s['planned'] as num?)
+                                                          ?.toInt(),
+                                                ),
                                         leading: Icon(
                                           PhosphorIconsRegular.tag,
                                           size: 18,
@@ -464,9 +486,7 @@ class PlanScreen extends ConsumerWidget {
                                           ),
                                         ),
                                         subtitle: Text(
-                                          '${s['groupLabel'] ?? ''}'
-                                          '${s['percent'] != null ? ' · ${s['percent']}%' : ''}'
-                                          ' · plan ${idrFormat.format((s['planned'] as num?) ?? 0)}'
+                                          'Plan ${idrFormat.format((s['planned'] as num?) ?? 0)}'
                                           ' · ${line.statusLabel}',
                                           style: TextStyle(
                                             color: scheme.onSurfaceVariant,

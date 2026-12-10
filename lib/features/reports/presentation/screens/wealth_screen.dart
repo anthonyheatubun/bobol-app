@@ -114,16 +114,6 @@ class WealthScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
                 children: [
                   if (bundle.fromCache) const OfflineCacheBanner(),
-                  if (offline)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        'Mode offline — ketuk aset untuk isi nilai bulan ini.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
                   const MonthSelector(),
                   const Gap(14),
                   StatHighlightCard(

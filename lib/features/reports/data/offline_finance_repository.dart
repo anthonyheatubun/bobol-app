@@ -10,7 +10,7 @@ const assetTypeLabels = <String, String>{
   'LAINNYA': 'Lainnya',
 };
 
-/// CRUD plan lines + aset untuk mode offline.
+/// CRUD plan (per bulan) + aset untuk mode offline.
 class OfflineFinanceRepository {
   OfflineFinanceRepository(this._db, {Uuid? uuid})
       : _uuid = uuid ?? const Uuid();
@@ -56,6 +56,91 @@ class OfflineFinanceRepository {
   Future<void> deletePlanLine(String id) => _db.deletePlanLine(id);
 
   Future<List<PlanLine>> planLines(String month) => _db.getPlanLines(month);
+
+  Future<List<PlanSpendLine>> planSpendLines(String month) =>
+      _db.getPlanSpendLines(month);
+
+  Future<void> upsertPlanSpendLine({
+    String? id,
+    required String month,
+    required String spendingItemId,
+    required int planned,
+    int sort = 0,
+  }) async {
+    var lineId = id;
+    if (lineId == null || lineId.isEmpty) {
+      final existing = await _db.getPlanSpendLine(
+        month: month,
+        spendingItemId: spendingItemId,
+      );
+      lineId = existing?.id ?? _uuid.v4();
+    }
+    await _db.upsertPlanSpendLine(
+      PlanSpendLinesCompanion.insert(
+        id: lineId,
+        month: month,
+        spendingItemId: spendingItemId,
+        planned: planned,
+        sort: Value(sort),
+      ),
+    );
+  }
+
+  Future<void> deletePlanSpendLine(String id) => _db.deletePlanSpendLine(id);
+
+  Future<List<String>> monthsWithPlans() => _db.getMonthsWithPlans();
+
+  /// Salin buffer + income/saving + spend planned dari [fromMonth] ke [toMonth].
+  /// Realized tidak di-clone.
+  Future<void> clonePlan({
+    required String fromMonth,
+    required String toMonth,
+  }) async {
+    if (fromMonth == toMonth) {
+      throw StateError('Bulan sumber dan tujuan sama');
+    }
+    final sourcePlan = await _db.getMonthlyPlan(fromMonth);
+    final sourceLines = await _db.getPlanLines(fromMonth);
+    final sourceSpends = await _db.getPlanSpendLines(fromMonth);
+    if (sourcePlan == null && sourceLines.isEmpty && sourceSpends.isEmpty) {
+      throw StateError('Bulan sumber belum punya plan');
+    }
+
+    await _db.transaction(() async {
+      await _db.deletePlanLinesForMonth(toMonth);
+      await _db.deletePlanSpendLinesForMonth(toMonth);
+      await _db.upsertMonthlyPlan(
+        MonthlyPlansCompanion.insert(
+          month: toMonth,
+          buffer: Value(sourcePlan?.buffer ?? 0),
+        ),
+      );
+      for (final line in sourceLines) {
+        await _db.upsertPlanLine(
+          PlanLinesCompanion.insert(
+            id: _uuid.v4(),
+            month: toMonth,
+            kind: line.kind,
+            name: line.name,
+            planned: line.planned,
+            realized: const Value(0),
+            sort: Value(line.sort),
+          ),
+        );
+      }
+      for (final spend in sourceSpends) {
+        await _db.upsertPlanSpendLine(
+          PlanSpendLinesCompanion.insert(
+            id: _uuid.v4(),
+            month: toMonth,
+            spendingItemId: spend.spendingItemId,
+            planned: spend.planned,
+            sort: Value(spend.sort),
+          ),
+        );
+      }
+    });
+  }
 
   Future<void> upsertAsset({
     String? id,

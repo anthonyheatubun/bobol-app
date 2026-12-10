@@ -451,55 +451,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ],
-            if (offline) ...[
-              const Gap(22),
-              const SectionHeader(
-                title: 'Mode offline',
-                subtitle: 'Tanpa sinkronisasi server',
-              ),
-              const Gap(10),
-              SurfaceCard(
-                child: Row(
-                  children: [
-                    IconBadge(
-                      icon: PhosphorIconsRegular.house,
-                      color: Theme.of(context).colorScheme.secondary,
-                    ),
-                    const Gap(14),
-                    Expanded(
-                      child: Text(
-                        'Semua CRUD disimpan di perangkat. Login Server '
-                        'hanya untuk pemilik (hybrid sync).',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             const Gap(22),
-            const SectionHeader(
-              title: 'Aplikasi',
-              subtitle: 'Versi & pembaruan APK',
-            ),
+            const SectionHeader(title: 'Aplikasi'),
             const Gap(10),
             SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Periksa GitHub Releases dan unduh APK baru jika tersedia.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                  ),
-                  const Gap(12),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: CheckUpdateButton(),
-                  ),
-                ],
+              child: const Align(
+                alignment: Alignment.centerLeft,
+                child: CheckUpdateButton(),
               ),
             ),
           ],

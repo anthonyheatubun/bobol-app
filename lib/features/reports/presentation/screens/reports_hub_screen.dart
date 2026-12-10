@@ -6,8 +6,10 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/pull_to_sync.dart';
+import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/sync_status_badge.dart';
 import '../../../../core/widgets/ui_kit.dart';
+import '../providers/reports_providers.dart';
 import '../widgets/month_selector.dart';
 
 class ReportsHubScreen extends ConsumerWidget {
@@ -39,9 +41,9 @@ class ReportsHubScreen extends ConsumerWidget {
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           Text(
-                            ref.watch(isOfflineSessionProvider)
-                                ? 'Mode offline · laporan dari data lokal'
-                                : 'Ketuk badge sync untuk detail',
+                            AppDates.month(
+                              ref.watch(selectedReportMonthProvider),
+                            ),
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium
@@ -74,23 +76,20 @@ class ReportsHubScreen extends ConsumerWidget {
                       const Gap(16),
                       MenuTileCard(
                         icon: PhosphorIconsRegular.clockCounterClockwise,
-                        title: 'Riwayat transaksi',
-                        subtitle: 'Total bulan, delta, breakdown, daftar',
+                        title: 'Riwayat',
                         onTap: () => context.push('/reports/history'),
                       ),
                       const Gap(10),
                       MenuTileCard(
                         icon: PhosphorIconsRegular.notepad,
                         title: 'Budget plan',
-                        subtitle: 'Income, spending, saving vs realisasi',
                         color: scheme.tertiary,
                         onTap: () => context.push('/reports/plan'),
                       ),
                       const Gap(10),
                       MenuTileCard(
                         icon: PhosphorIconsRegular.piggyBank,
-                        title: 'Data kekayaan',
-                        subtitle: 'Aset, penambah, status kebocoran',
+                        title: 'Kekayaan',
                         color: scheme.secondary,
                         onTap: () => context.push('/reports/wealth'),
                       ),
@@ -98,7 +97,6 @@ class ReportsHubScreen extends ConsumerWidget {
                       MenuTileCard(
                         icon: PhosphorIconsRegular.chartLineUp,
                         title: 'Evaluasi',
-                        subtitle: 'Tren bobol/mepet & saving rate',
                         onTap: () => context.push('/reports/evaluasi'),
                       ),
                     ],

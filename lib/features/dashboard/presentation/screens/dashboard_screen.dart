@@ -63,11 +63,11 @@ class DashboardScreen extends ConsumerWidget {
                             ),
                           ),
                           Text(
-                            ref.watch(isOfflineSessionProvider)
-                                ? 'Mode offline · data lokal'
+                            dash.asData?.value.month.isNotEmpty == true
+                                ? AppDates.month(dash.asData!.value.month)
                                 : (dash.asData?.value.fromCache == true
-                                    ? 'Cache offline'
-                                    : 'Ringkasan bulan ini'),
+                                    ? 'Cache'
+                                    : 'Ringkasan'),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),

@@ -255,10 +255,11 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
   Future<void> _addItem(List<Category> cats) async {
     if (cats.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pull/tambah kategori dulu')),
+        const SnackBar(content: Text('Tambah kategori dulu')),
       );
       return;
     }
+    final offline = ref.read(isOfflineSessionProvider);
     final nameCtrl = TextEditingController();
     final budgetCtrl = TextEditingController();
     var categoryId = cats.first.id;
@@ -291,16 +292,18 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                       .toList(),
                   onChanged: (v) => setLocal(() => categoryId = v ?? categoryId),
                 ),
-                const Gap(12),
-                TextField(
-                  controller: budgetCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [IdrInputFormatter()],
-                  decoration: const InputDecoration(
-                    labelText: 'Budget / bulan (opsional)',
-                    prefixText: 'Rp ',
+                if (!offline) ...[
+                  const Gap(12),
+                  TextField(
+                    controller: budgetCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [IdrInputFormatter()],
+                    decoration: const InputDecoration(
+                      labelText: 'Budget / bulan (opsional)',
+                      prefixText: 'Rp ',
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -324,7 +327,9 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
       await ref.read(mastersRepositoryProvider).createSpendingItem(
             name: nameCtrl.text,
             categoryId: categoryId,
-            budgetAmount: IdrInputFormatter.parseDigits(budgetCtrl.text) ?? 0,
+            budgetAmount: offline
+                ? 0
+                : (IdrInputFormatter.parseDigits(budgetCtrl.text) ?? 0),
           );
       ref.read(mastersLastPulledProvider.notifier).state = DateTime.now();
       ref.invalidate(categoriesProvider);
@@ -340,6 +345,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
   }
 
   Future<void> _editItem(SpendingItem item, List<Category> cats) async {
+    final offline = ref.read(isOfflineSessionProvider);
     final nameCtrl = TextEditingController(text: item.name);
     final budgetCtrl = TextEditingController(
       text: item.budgetAmount > 0
@@ -377,16 +383,18 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                       .toList(),
                   onChanged: (v) => setLocal(() => categoryId = v ?? categoryId),
                 ),
-                const Gap(12),
-                TextField(
-                  controller: budgetCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [IdrInputFormatter()],
-                  decoration: const InputDecoration(
-                    labelText: 'Budget / bulan',
-                    prefixText: 'Rp ',
+                if (!offline) ...[
+                  const Gap(12),
+                  TextField(
+                    controller: budgetCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [IdrInputFormatter()],
+                    decoration: const InputDecoration(
+                      labelText: 'Budget / bulan',
+                      prefixText: 'Rp ',
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -422,7 +430,9 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
           id: item.id,
           name: nameCtrl.text,
           categoryId: categoryId,
-          budgetAmount: IdrInputFormatter.parseDigits(budgetCtrl.text) ?? 0,
+          budgetAmount: offline
+              ? null
+              : (IdrInputFormatter.parseDigits(budgetCtrl.text) ?? 0),
         );
       }
       ref.read(mastersLastPulledProvider.notifier).state = DateTime.now();
@@ -560,10 +570,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                 size: 40,
                                 color: scheme.secondary,
                               ),
-                              title: const Text('Tambah group spending'),
-                              subtitle: const Text(
-                                'Buat group sendiri (beda tiap orang)',
-                              ),
+                              title: const Text('Tambah group'),
                               onTap: () => Navigator.pop(ctx, 'group'),
                             ),
                           ListTile(
@@ -727,20 +734,21 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                                 fontWeight: FontWeight.w700,
                                               ),
                                         ),
-                                        const Gap(2),
-                                        Text(
-                                          offline
-                                              ? 'Mode offline — group/kategori/item lokal'
-                                              : (lastPulled == null
-                                                  ? 'Belum pernah pull di sesi ini'
-                                                  : 'Terakhir pull: ${DateFormat.Hm().format(lastPulled)}'),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall
-                                              ?.copyWith(
-                                                color: scheme.onSurfaceVariant,
-                                              ),
-                                        ),
+                                        if (!offline) ...[
+                                          const Gap(2),
+                                          Text(
+                                            lastPulled == null
+                                                ? 'Belum pernah pull'
+                                                : 'Pull ${DateFormat.Hm().format(lastPulled)}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
@@ -749,15 +757,11 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                             ),
                             if (offline) ...[
                               const Gap(16),
-                              const SectionHeader(
-                                title: 'Group spending',
-                                subtitle: 'Buat group sesuai kebutuhan Anda',
-                              ),
+                              const SectionHeader(title: 'Group'),
                               const Gap(8),
                               if (customGroups.isEmpty)
                                 const SectionEmptyHint(
-                                  message:
-                                      'Belum ada group. Tambah lewat tombol +.',
+                                  message: 'Belum ada group',
                                 )
                               else
                                 ...customGroups.map(
@@ -811,20 +815,7 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                           ),
                                     ),
                                     const Gap(10),
-                                    if (offline)
-                                      Text(
-                                        customGroups.isEmpty
-                                            ? 'Urutan: buat group → kategori → item'
-                                            : 'Tambah kategori lewat tombol +',
-                                        textAlign: TextAlign.center,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.copyWith(
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                      )
-                                    else
+                                    if (!offline)
                                       FilledButton.tonalIcon(
                                         onPressed: _busy ? null : _pull,
                                         icon: const Icon(
@@ -893,7 +884,8 @@ class _MastersScreenState extends ConsumerState<MastersScreen> {
                                                 color: scheme.onSurfaceVariant,
                                               ),
                                               title: Text(item.name),
-                                              subtitle: item.budgetAmount > 0
+                                              subtitle: !offline &&
+                                                      item.budgetAmount > 0
                                                   ? Text(
                                                       'Budget Rp ${NumberFormat.decimalPattern('id').format(item.budgetAmount)}',
                                                     )

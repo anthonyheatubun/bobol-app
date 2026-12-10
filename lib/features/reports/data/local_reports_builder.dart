@@ -120,11 +120,17 @@ class LocalReportsBuilder {
     };
   }
 
+  Future<int> spendCapForMonth(String month) async {
+    final spends = await _db.getPlanSpendLines(month);
+    return spends.fold<int>(0, (s, e) => s + e.planned);
+  }
+
   Future<Map<String, dynamic>> plan(String month) async {
     final txs = await _db.getAllTransactions();
     final cats = await _db.getActiveCategories();
     final items = await _db.getActiveSpendingItems();
     final lines = await _db.getPlanLines(month);
+    final spendLines = await _db.getPlanSpendLines(month);
     final monthly = await _db.getMonthlyPlan(month);
 
     final start = monthStart(month);
@@ -139,19 +145,24 @@ class LocalReportsBuilder {
           (realizedByItem[t.spendingItemId] ?? 0) + t.amount;
     }
 
+    final itemById = {for (final i in items) i.id: i};
     final catById = {for (final c in cats) c.id: c};
     final spends = <Map<String, dynamic>>[];
     final byGroup = <String, ({int planned, int realized})>{};
 
     var spendPlanned = 0;
     var spendRealized = 0;
-    for (final item in items) {
-      final planned = item.budgetAmount;
-      final realized = realizedByItem[item.id] ?? 0;
-      if (planned <= 0 && realized <= 0) continue;
+
+    // Baris plan spend untuk bulan ini (+ realisasi item yang ada di plan).
+    final plannedItemIds = <String>{};
+    for (final line in spendLines) {
+      plannedItemIds.add(line.spendingItemId);
+      final item = itemById[line.spendingItemId];
+      final planned = line.planned;
+      final realized = realizedByItem[line.spendingItemId] ?? 0;
       spendPlanned += planned;
       spendRealized += realized;
-      final cat = catById[item.categoryId];
+      final cat = item == null ? null : catById[item.categoryId];
       final groupLabel = cat == null
           ? 'Lainnya'
           : (cat.groupLabel.isEmpty ? cat.groupKey : cat.groupLabel);
@@ -159,7 +170,9 @@ class LocalReportsBuilder {
           ? (realized > 0 ? 100.0 : 0.0)
           : (realized / planned) * 100;
       spends.add({
-        'name': item.name,
+        'id': line.id,
+        'spendingItemId': line.spendingItemId,
+        'name': item?.name ?? 'Item dihapus',
         'categoryName': cat?.name ?? 'Lainnya',
         'groupLabel': groupLabel,
         'planned': planned,
@@ -169,6 +182,32 @@ class LocalReportsBuilder {
       final g = byGroup[groupLabel] ?? (planned: 0, realized: 0);
       byGroup[groupLabel] = (
         planned: g.planned + planned,
+        realized: g.realized + realized,
+      );
+    }
+
+    // Item terpakai di bulan ini tapi belum masuk plan — realized saja.
+    for (final entry in realizedByItem.entries) {
+      if (plannedItemIds.contains(entry.key) || entry.value <= 0) continue;
+      final item = itemById[entry.key];
+      final realized = entry.value;
+      spendRealized += realized;
+      final cat = item == null ? null : catById[item.categoryId];
+      final groupLabel = cat == null
+          ? 'Lainnya'
+          : (cat.groupLabel.isEmpty ? cat.groupKey : cat.groupLabel);
+      spends.add({
+        'spendingItemId': entry.key,
+        'name': item?.name ?? 'Item dihapus',
+        'categoryName': cat?.name ?? 'Lainnya',
+        'groupLabel': groupLabel,
+        'planned': 0,
+        'realized': realized,
+        'percent': 100.0,
+      });
+      final g = byGroup[groupLabel] ?? (planned: 0, realized: 0);
+      byGroup[groupLabel] = (
+        planned: g.planned,
         realized: g.realized + realized,
       );
     }
@@ -206,7 +245,7 @@ class LocalReportsBuilder {
         savings.fold<int>(0, (s, e) => s + (e['realized'] as int));
 
     final buffer = monthly?.buffer ?? 0;
-    final exists = spends.isNotEmpty ||
+    final exists = spendLines.isNotEmpty ||
         incomes.isNotEmpty ||
         savings.isNotEmpty ||
         monthly != null;
@@ -312,6 +351,7 @@ class LocalReportsBuilder {
     final txs = await _db.getAllTransactions();
     final items = await _db.getActiveSpendingItems();
     final cats = await _db.getActiveCategories();
+    final itemById = {for (final i in items) i.id: i};
     final catById = {for (final c in cats) c.id: c};
 
     final anchor = parseMonth(month);
@@ -335,7 +375,7 @@ class LocalReportsBuilder {
       final spent = monthTxs.fold<int>(0, (s, t) => s + t.amount);
       totalSpent += spent;
 
-      final cap = items.fold<int>(0, (s, i) => s + i.budgetAmount);
+      final cap = await spendCapForMonth(m);
       final variance = BudgetVariance(planned: cap, realized: spent);
       final status = variance.statusLabel;
       if (variance.health == BudgetHealth.aman) monthsAman++;
@@ -356,38 +396,40 @@ class LocalReportsBuilder {
         (a, b) => ((b['spent'] as int).compareTo(a['spent'] as int)),
       );
 
-    // Leaks: item over budget across months in range.
+    // Leaks: item over plan spend line across months in range.
     final leakAgg = <String, ({String name, String group, int monthsOver, int monthsPresent, int totalOver})>{};
     for (final m in months) {
       final start = monthStart(m);
       final end = monthEndExclusive(m);
+      final spendLines = await _db.getPlanSpendLines(m);
+      final plannedByItem = {for (final l in spendLines) l.spendingItemId: l.planned};
       final realizedByItem = <String, int>{};
       for (final t in txs) {
         if (t.spentAt.isBefore(start) || !t.spentAt.isBefore(end)) continue;
         realizedByItem[t.spendingItemId] =
             (realizedByItem[t.spendingItemId] ?? 0) + t.amount;
       }
-      for (final item in items) {
-        final realized = realizedByItem[item.id] ?? 0;
-        if (realized <= 0 && item.budgetAmount <= 0) continue;
-        final key = item.id;
-        final cat = catById[item.categoryId];
+      final itemIds = {...plannedByItem.keys, ...realizedByItem.keys};
+      for (final itemId in itemIds) {
+        final planned = plannedByItem[itemId] ?? 0;
+        final realized = realizedByItem[itemId] ?? 0;
+        if (realized <= 0 && planned <= 0) continue;
+        final item = itemById[itemId];
+        final cat = item == null ? null : catById[item.categoryId];
         final group = cat == null
             ? 'Lainnya'
             : (cat.groupLabel.isEmpty ? cat.groupKey : cat.groupLabel);
-        final prev = leakAgg[key] ??
+        final prev = leakAgg[itemId] ??
             (
-              name: item.name,
+              name: item?.name ?? 'Item',
               group: group,
               monthsOver: 0,
               monthsPresent: 0,
               totalOver: 0,
             );
-        final over = item.budgetAmount > 0 && realized > item.budgetAmount
-            ? realized - item.budgetAmount
-            : 0;
-        leakAgg[key] = (
-          name: item.name,
+        final over = planned > 0 && realized > planned ? realized - planned : 0;
+        leakAgg[itemId] = (
+          name: item?.name ?? 'Item',
           group: group,
           monthsOver: prev.monthsOver + (over > 0 ? 1 : 0),
           monthsPresent: prev.monthsPresent + (realized > 0 ? 1 : 0),
