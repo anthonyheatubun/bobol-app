@@ -37,9 +37,14 @@ class SyncService {
   final bool Function() _forceMockOnline;
   final bool Function() _isOfflineSession;
 
+  /// Overlap fallback saat server tidak mengirim cursor, untuk menoleransi
+  /// perbedaan jam client/server.
+  static const _cursorOverlap = Duration(minutes: 2);
+
   DateTime? _lastSyncAt;
   String? _lastError;
-  bool _running = false;
+  Future<int>? _activeSync;
+  bool _rerunRequested = false;
 
   DateTime? get lastSyncAt => _lastSyncAt;
   String? get lastError => _lastError;
@@ -67,15 +72,38 @@ class SyncService {
   }
 
   /// Push pending/failed local txs + incremental pull from server.
-  Future<int> trySync() async {
-    if (_running) return 0;
+  ///
+  /// Locking + coalescing: panggilan saat sync sedang berjalan tidak
+  /// membuang pekerjaan — ia menandai satu putaran ulang dan menunggu
+  /// future yang sama selesai.
+  Future<int> trySync() {
     if (_isOfflineSession()) {
       _lastError = null;
-      return 0;
+      return Future.value(0);
     }
-    _running = true;
-    var synced = 0;
+    final active = _activeSync;
+    if (active != null) {
+      _rerunRequested = true;
+      return active;
+    }
+    final future = _runSyncLoop();
+    _activeSync = future;
+    return future.whenComplete(() {
+      _activeSync = null;
+    });
+  }
 
+  Future<int> _runSyncLoop() async {
+    var total = 0;
+    do {
+      _rerunRequested = false;
+      total += await _syncOnce();
+    } while (_rerunRequested);
+    return total;
+  }
+
+  Future<int> _syncOnce() async {
+    var synced = 0;
     try {
       final allowed = await _gate.canSync(forceMockOnline: _forceMockOnline());
       if (!allowed) {
@@ -95,7 +123,7 @@ class SyncService {
       );
 
       for (final item in result.pushed) {
-        await _db.markSynced(id: item.clientId, serverId: item.serverId);
+        await _db.completePush(id: item.clientId, serverId: item.serverId);
         synced++;
       }
       for (final item in result.failed) {
@@ -109,11 +137,11 @@ class SyncService {
       final now = DateTime.now().toUtc();
       _lastSyncAt = now;
       await _prefs.setString(SettingsKeys.lastSyncAt, now.toIso8601String());
-      // Advance pull cursor after a successful round-trip.
-      await _prefs.setString(
-        SettingsKeys.expensesUpdatedSince,
-        now.toIso8601String(),
-      );
+      // Utamakan cursor dari server; fallback ke waktu lokal dengan overlap
+      // kecil agar tidak melewatkan perubahan akibat beda jam.
+      final nextCursor = result.nextCursor ??
+          now.subtract(_cursorOverlap).toIso8601String();
+      await _prefs.setString(SettingsKeys.expensesUpdatedSince, nextCursor);
 
       _lastError = result.failed.isEmpty
           ? null
@@ -129,8 +157,6 @@ class SyncService {
     } catch (e) {
       _lastError = e.toString();
       return synced;
-    } finally {
-      _running = false;
     }
   }
 

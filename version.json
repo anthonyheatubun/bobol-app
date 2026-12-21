@@ -1,6 +1,6 @@
 {
-  "version_name": "1.0.9",
-  "build_number": 10,
+  "version_name": "1.0.10",
+  "build_number": 11,
   "apk_asset": "bobol-app.apk",
-  "changelog": "- Budget plan per bulan (bukan dari master) + salin dari bulan lain\n- Dashboard/evaluasi memakai plan bulan terpilih (default bulan ini)\n- Rapikan teks UI agar lebih profesional"
+  "changelog": "- Hapus transaksi hybrid kini tersinkron ke server (tombstone + op delete)\n- Keamanan: password offline PBKDF2 + secure storage, tanpa cleartext HTTP\n- Sync memakai cursor server + coalescing panggilan bersamaan\n- Pesan login lebih jelas + konfirmasi saat masuk offline pertama\n- Update APK: rotasi multi-token & dukungan proxy unduhan\n- CI pin Flutter 3.41.6 + test sync/laporan/auth/update"
 }

@@ -101,6 +101,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ref.invalidate(syncUiStatusProvider);
   }
 
+  Future<bool?> _confirmOfflineReset() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Masuk mode offline?'),
+        content: const Text(
+          'Ini pertama kalinya perangkat ini masuk mode offline. Data lokal '
+          'dari mode hybrid (transaksi, master, plan, dan aset) akan '
+          'dikosongkan satu kali agar data akun offline terpisah.\n\n'
+          'Tindakan ini tidak bisa dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Lanjut offline'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _login() async {
     final username = _userCtrl.text.trim();
     final password = _passCtrl.text;
@@ -119,26 +144,53 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
+      Object? serverError;
+
       // 1) Coba server → hybrid
       try {
         await _enterHybrid(username: username, password: password);
         if (mounted) context.go('/');
         return;
-      } catch (serverError) {
+      } catch (e) {
         // Auth gagal / jaringan / server down → coba offline.
-        final canFallback = serverError is AuthException ||
-            serverError is DioException ||
-            serverError is StateError;
+        final canFallback =
+            e is AuthException || e is DioException || e is StateError;
         if (!canFallback) rethrow;
+        serverError = e;
       }
 
-      // 2) Fallback offline (kredensial lokal)
+      // 2) Konfirmasi sebelum workspace offline pertama mengosongkan data.
+      final prefs = ref.read(sharedPreferencesProvider);
+      final workspaceReady =
+          prefs.getBool(SettingsKeys.offlineWorkspaceInitialized) ?? false;
+      if (!workspaceReady) {
+        final hasData =
+            await ref.read(databaseProvider).hasAnyBusinessData();
+        if (hasData) {
+          if (!mounted) return;
+          final confirmed = await _confirmOfflineReset();
+          if (confirmed != true) {
+            if (mounted) {
+              setState(() => _error = 'Login offline dibatalkan');
+            }
+            return;
+          }
+        }
+      }
+
+      // 3) Fallback offline (kredensial lokal)
       try {
         await _enterOffline(username: username, password: password);
         if (mounted) context.go('/');
         return;
-      } catch (_) {
-        throw AuthException('Username atau password salah');
+      } on AuthException {
+        final serverRejected = serverError is AuthException;
+        throw AuthException(
+          serverRejected
+              ? 'Username atau password salah untuk server maupun mode offline.'
+              : 'Gagal terhubung ke server dan login offline gagal. '
+                  'Periksa koneksi atau akun offline.',
+        );
       }
     } catch (e) {
       if (!mounted) return;

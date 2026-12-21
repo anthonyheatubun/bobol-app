@@ -12,7 +12,7 @@ class ReportsApi {
     final res = await _dio.get<Map<String, dynamic>>(
       '/api/history',
       queryParameters: {
-        if (month != null) 'month': month,
+        'month': ?month,
         'grain': grain,
       },
     );
@@ -23,7 +23,7 @@ class ReportsApi {
     final res = await _dio.get<Map<String, dynamic>>(
       '/api/plans',
       queryParameters: {
-        if (month != null) 'month': month,
+        'month': ?month,
       },
     );
     return res.data ?? {};
@@ -33,7 +33,7 @@ class ReportsApi {
     final res = await _dio.get<Map<String, dynamic>>(
       '/api/wealth',
       queryParameters: {
-        if (month != null) 'month': month,
+        'month': ?month,
       },
     );
     return res.data ?? {};
@@ -46,7 +46,7 @@ class ReportsApi {
     final res = await _dio.get<Map<String, dynamic>>(
       '/api/evaluasi',
       queryParameters: {
-        if (month != null) 'month': month,
+        'month': ?month,
         'range': range,
       },
     );

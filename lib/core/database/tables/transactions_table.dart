@@ -32,6 +32,10 @@ class Transactions extends Table {
 
   TextColumn get serverId => text().nullable()();
 
+  /// Tombstone: diisi saat transaksi yang sudah pernah tersinkron dihapus.
+  /// Baris tetap ada di outbox sampai server mengonfirmasi `op: delete`.
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

@@ -40,8 +40,8 @@ class MastersRemoteDs {
       data: {
         'name': name.trim(),
         'group': group,
-        if (sort != null) 'sort': sort,
-        if (active != null) 'active': active,
+        'sort': ?sort,
+        'active': ?active,
       },
     );
     await pullFromServer();
@@ -83,9 +83,9 @@ class MastersRemoteDs {
       data: {
         'name': name.trim(),
         'categoryId': categoryId,
-        if (sort != null) 'sort': sort,
-        if (active != null) 'active': active,
-        if (budgetAmount != null) 'budgetAmount': budgetAmount,
+        'sort': ?sort,
+        'active': ?active,
+        'budgetAmount': ?budgetAmount,
       },
     );
     await pullFromServer();

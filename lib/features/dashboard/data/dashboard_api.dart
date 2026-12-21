@@ -9,7 +9,7 @@ class DashboardApi {
     final res = await _dio.get<Map<String, dynamic>>(
       '/api/dashboard',
       queryParameters: {
-        if (month != null) 'month': month,
+        'month': ?month,
       },
     );
     return res.data ?? {};

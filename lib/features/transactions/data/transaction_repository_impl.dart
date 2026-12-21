@@ -102,7 +102,19 @@ class TransactionRepositoryImpl implements TransactionRepository {
 
   @override
   Future<void> delete(String id) async {
-    await _local.delete(id);
-    // Hybrid: belum ada op delete di sync outbox — hapus lokal saja.
+    final existing = await _local.getById(id);
+    if (existing == null) return;
+
+    final offline = _isOfflineSession();
+    // Belum pernah tersinkron ke server → cukup hapus lokal.
+    if (offline || existing.serverId == null) {
+      await _local.delete(id);
+      return;
+    }
+
+    // Sudah ada di server → kirim tombstone lewat outbox agar tidak
+    // muncul kembali saat pull berikutnya.
+    await _local.markDeleted(id);
+    await _sync.trySync();
   }
 }

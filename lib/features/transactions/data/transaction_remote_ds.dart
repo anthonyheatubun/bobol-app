@@ -10,11 +10,16 @@ class SyncPushResult {
     required this.pushed,
     required this.failed,
     this.pulledExpenses = 0,
+    this.nextCursor,
   });
 
   final List<({String clientId, String serverId, String status})> pushed;
   final List<({String clientId, String error})> failed;
   final int pulledExpenses;
+
+  /// Cursor dari server (`nextCursor` / `serverTime` / `cursor`).
+  /// Null bila server tidak menyediakan — pemanggil memakai fallback aman.
+  final String? nextCursor;
 }
 
 abstract class TransactionRemoteDs {
@@ -42,11 +47,14 @@ class ApiTransactionRemoteDs implements TransactionRemoteDs {
         .map(
           (row) => {
             'clientId': row.id,
-            'amount': row.amount,
-            'spendingItemId': row.spendingItemId,
-            'spentAt': _dateFmt.format(row.spentAt),
-            'note': row.note,
-            'op': 'upsert',
+            'op': row.deletedAt != null ? 'delete' : 'upsert',
+            if (row.serverId != null) 'serverId': row.serverId,
+            if (row.deletedAt == null) ...{
+              'amount': row.amount,
+              'spendingItemId': row.spendingItemId,
+              'spentAt': _dateFmt.format(row.spentAt),
+              'note': row.note,
+            },
           },
         )
         .toList();
@@ -54,7 +62,7 @@ class ApiTransactionRemoteDs implements TransactionRemoteDs {
     final res = await _dio.post<Map<String, dynamic>>(
       '/api/sync',
       data: {
-        if (deviceId != null) 'deviceId': deviceId,
+        'deviceId': ?deviceId,
         'push': push,
         'pull': {
           'expensesUpdatedSince': expensesUpdatedSince,
@@ -91,7 +99,23 @@ class ApiTransactionRemoteDs implements TransactionRemoteDs {
           })
           .toList(),
       pulledExpenses: pulled,
+      nextCursor: _extractCursor(data),
     );
+  }
+
+  String? _extractCursor(Map<String, dynamic> data) {
+    for (final key in const ['nextCursor', 'cursor', 'serverTime']) {
+      final value = data[key];
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+    final pull = data['pull'];
+    if (pull is Map) {
+      for (final key in const ['nextCursor', 'cursor', 'serverTime']) {
+        final value = pull[key];
+        if (value is String && value.trim().isNotEmpty) return value.trim();
+      }
+    }
+    return null;
   }
 
   Future<void> pullMastersOnly() async {

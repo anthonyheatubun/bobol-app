@@ -31,6 +31,8 @@ class TransactionLocalDs {
 
   Future<void> delete(String id) => _db.deleteTransactionById(id);
 
+  Future<void> markDeleted(String id) => _db.markTransactionDeleted(id);
+
   TransactionsCompanion _toCompanion(SpendingTransaction tx) {
     return TransactionsCompanion(
       id: Value(tx.id),

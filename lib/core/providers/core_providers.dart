@@ -151,7 +151,10 @@ class SessionTypeController extends StateNotifier<SessionType?> {
 }
 
 final localAuthServiceProvider = Provider<LocalAuthService>((ref) {
-  return LocalAuthService(ref.watch(sharedPreferencesProvider));
+  return LocalAuthService(
+    ref.watch(sharedPreferencesProvider),
+    SecureSecretStore(),
+  );
 });
 
 final isOfflineSessionProvider = Provider<bool>((ref) {

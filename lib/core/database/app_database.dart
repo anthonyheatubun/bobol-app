@@ -26,7 +26,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -49,11 +49,15 @@ class AppDatabase extends _$AppDatabase {
           if (from < 6) {
             await m.createTable(planSpendLines);
           }
+          if (from < 7) {
+            await m.addColumn(transactions, transactions.deletedAt);
+          }
         },
       );
 
   Stream<List<Transaction>> watchAllTransactions() {
     return (select(transactions)
+          ..where((t) => t.deletedAt.isNull())
           ..orderBy([
             (t) => OrderingTerm(
                   expression: t.spentAt,
@@ -92,6 +96,55 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> upsertTransaction(TransactionsCompanion entry) {
     return into(transactions).insertOnConflictUpdate(entry);
+  }
+
+  /// Tandai transaksi yang sudah ada di server untuk dihapus (tombstone).
+  /// Baris tetap di outbox sebagai `pending` sampai push delete berhasil.
+  Future<void> markTransactionDeleted(String id) {
+    final now = DateTime.now();
+    return (update(transactions)..where((t) => t.id.equals(id))).write(
+      TransactionsCompanion(
+        deletedAt: Value(now),
+        syncStatus: const Value(SyncStatus.pending),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Selesaikan push untuk satu baris. Tombstone dihapus permanen setelah
+  /// server mengonfirmasi; transaksi biasa ditandai `synced` + `serverId`.
+  Future<void> completePush({
+    required String id,
+    required String serverId,
+  }) async {
+    final row = await getTransactionRowById(id);
+    if (row == null) return;
+    if (row.deletedAt != null) {
+      await deleteTransactionById(id);
+      return;
+    }
+    await markSynced(id: id, serverId: serverId);
+  }
+
+  Future<bool> hasAnyBusinessData() async {
+    final tx = await (select(transactions)..limit(1)).get();
+    if (tx.isNotEmpty) return true;
+    final groups = await (select(spendingGroups)..limit(1)).get();
+    if (groups.isNotEmpty) return true;
+    final cats = await (select(categories)..limit(1)).get();
+    if (cats.isNotEmpty) return true;
+    final items = await (select(spendingItems)..limit(1)).get();
+    if (items.isNotEmpty) return true;
+    final plans = await (select(planLines)..limit(1)).get();
+    if (plans.isNotEmpty) return true;
+    final monthly = await (select(monthlyPlans)..limit(1)).get();
+    if (monthly.isNotEmpty) return true;
+    final planSpend = await (select(planSpendLines)..limit(1)).get();
+    if (planSpend.isNotEmpty) return true;
+    final assetRows = await (select(assets)..limit(1)).get();
+    if (assetRows.isNotEmpty) return true;
+    final entries = await (select(assetMonthEntries)..limit(1)).get();
+    return entries.isNotEmpty;
   }
 
   /// Upsert pulled server expenses without clobbering local pending rows.
@@ -213,6 +266,13 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<Transaction?> getTransactionById(String id) {
+    return (select(transactions)
+          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
+        .getSingleOrNull();
+  }
+
+  /// Termasuk tombstone (dipakai internal sync).
+  Future<Transaction?> getTransactionRowById(String id) {
     return (select(transactions)..where((t) => t.id.equals(id)))
         .getSingleOrNull();
   }
@@ -223,6 +283,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<List<Transaction>> getAllTransactions() {
     return (select(transactions)
+          ..where((t) => t.deletedAt.isNull())
           ..orderBy([
             (t) => OrderingTerm(
                   expression: t.spentAt,
