@@ -30,6 +30,17 @@ flutter run
 
 Debug-only: **Force sync without health** skips `/api/health` (hidden in release builds).
 
+### Login saat server down
+
+- Sesi hybrid yang sudah aktif tetap dipertahankan walau server tidak
+  terjangkau (hanya HTTP 401 yang mengeluarkan user ke halaman login).
+- Login hybrid yang berhasil menyimpan turunan kredensial (hash PBKDF2 di
+  secure storage) sehingga saat server down user bisa masuk dengan akun yang
+  sama lewat fallback offline, atau memilih **Masuk mode offline** secara
+  eksplisit.
+- Workspace offline pertama kali tidak di-reset jika masih ada transaksi
+  pending/failed yang belum tersinkron.
+
 ### Hapus transaksi (tombstone)
 
 - Transaksi yang belum pernah tersinkron dihapus langsung secara lokal.

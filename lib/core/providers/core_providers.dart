@@ -317,8 +317,8 @@ final authLoggedInProvider = FutureProvider<bool>((ref) async {
       ref.watch(baseUrlProvider);
       ref.watch(authSessionTickProvider);
       await ref.watch(dioProvider.future);
-      final ok = await ref.read(authServiceProvider).isLoggedIn();
-      if (ok) {
+      final state = await ref.read(authServiceProvider).checkSessionState();
+      if (state == AuthSessionState.loggedIn) {
         Future.microtask(() {
           ref.read(sessionTypeProvider.notifier).setSession(SessionType.hybrid);
         });
@@ -333,7 +333,12 @@ final authLoggedInProvider = FutureProvider<bool>((ref) async {
   ref.watch(baseUrlProvider);
   ref.watch(authSessionTickProvider);
   await ref.watch(dioProvider.future);
-  return ref.read(authServiceProvider).isLoggedIn();
+  final state = await ref.read(authServiceProvider).checkSessionState();
+  // Server down/tidak terjangkau: pertahankan sesi hybrid (data lokal tetap
+  // bisa dipakai, sync otomatis dilewati oleh ConnectivityGate). Hanya 401
+  // yang mengeluarkan user ke halaman login.
+  if (state == AuthSessionState.unreachable) return true;
+  return state == AuthSessionState.loggedIn;
 });
 
 final appUpdateServiceProvider = Provider<AppUpdateService>((ref) {

@@ -89,6 +89,25 @@ void main() {
     expect(auth.hasLocalSession, isTrue);
   });
 
+  test('provision stores server credentials for offline fallback', () async {
+    await auth.ensureSeeded();
+
+    await auth.provision(username: 'owner', password: 'rahasia-server');
+    expect(auth.username, 'owner');
+
+    await auth.logout();
+    expect(auth.hasLocalSession, isFalse);
+
+    await auth.login(username: 'owner', password: 'rahasia-server');
+    expect(auth.hasLocalSession, isTrue);
+
+    await auth.logout();
+    expect(
+      () => auth.login(username: 'admin', password: 'admin'),
+      throwsA(isA<AuthException>()),
+    );
+  });
+
   test('migrates legacy SHA-256 credentials to PBKDF2 on successful login',
       () async {
     final legacySalt = 'legacy-salt';

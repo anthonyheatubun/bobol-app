@@ -110,6 +110,18 @@ class LocalAuthService {
     await _prefs.setBool(SettingsKeys.localSessionActive, true);
   }
 
+  /// Simpan turunan kredensial login server (hybrid) yang sudah terverifikasi
+  /// agar saat server down user bisa fallback offline dengan akun yang sama.
+  Future<void> provision({
+    required String username,
+    required String password,
+  }) async {
+    final user = username.trim();
+    if (user.isEmpty || password.isEmpty) return;
+    await _prefs.setString(SettingsKeys.localUsername, user);
+    await _storeNewPassword(password);
+  }
+
   Future<void> logout() async {
     await _prefs.setBool(SettingsKeys.localSessionActive, false);
   }
