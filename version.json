@@ -1,6 +1,6 @@
 {
-  "version_name": "1.0.11",
-  "build_number": 12,
+  "version_name": "1.0.12",
+  "build_number": 13,
   "apk_asset": "bobol-app.apk",
-  "changelog": "- Login tetap bisa saat server mati: sesi hybrid bertahan (hanya 401 yang logout)\n- Kredensial server disimpan ter-hash agar fallback offline memakai akun yang sama\n- Tombol Masuk mode offline eksplisit di halaman login\n- Mode offline pertama tidak mereset data jika masih ada transaksi pending/failed\n- Tombol Cek Pembaruan kini tersedia di halaman login"
+  "changelog": "- Manajemen aset dari bobol-app: tambah, edit, nonaktifkan, dan aktifkan ulang aset\n- Isi opening, penambah, dan saldo terkini tiap aset langsung dari layar Data kekayaan\n- Layar Kelola aset menampilkan aset aktif dan nonaktif\n- Tombol tambah aset selalu tersedia di layar Data kekayaan"
 }

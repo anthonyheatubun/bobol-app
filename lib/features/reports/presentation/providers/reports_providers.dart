@@ -4,12 +4,23 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/core_providers.dart';
+import '../../data/assets_api.dart';
 import '../../data/local_reports_builder.dart';
 import '../../data/offline_finance_repository.dart';
 import '../../data/reports_api.dart';
 
 final reportsApiProvider = Provider<ReportsApi>((ref) {
   return ReportsApi(ref.watch(dioProvider).requireValue);
+});
+
+final assetsApiProvider = Provider<AssetsApi>((ref) {
+  return AssetsApi(ref.watch(dioProvider).requireValue);
+});
+
+/// Semua aset (aktif + nonaktif) untuk layar Kelola aset.
+final assetsListProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  return ref.watch(assetsApiProvider).list(includeInactive: true);
 });
 
 final localReportsBuilderProvider = Provider<LocalReportsBuilder>((ref) {

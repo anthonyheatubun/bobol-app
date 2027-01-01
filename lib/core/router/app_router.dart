@@ -6,6 +6,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/masters/presentation/screens/masters_screen.dart';
+import '../../features/reports/presentation/screens/assets_screen.dart';
 import '../../features/reports/presentation/screens/evaluasi_screen.dart';
 import '../../features/reports/presentation/screens/history_screen.dart';
 import '../../features/reports/presentation/screens/plan_screen.dart';
@@ -116,6 +117,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => fadeSlideUpPage(
           key: state.pageKey,
           child: const WealthScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/reports/assets',
+        pageBuilder: (context, state) => fadeSlideUpPage(
+          key: state.pageKey,
+          child: const AssetsScreen(),
         ),
       ),
       GoRoute(
